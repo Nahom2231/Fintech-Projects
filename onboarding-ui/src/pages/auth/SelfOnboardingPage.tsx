@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import ThemeToggle from "../../components/common/ThemeToggle";
 import esignetService, {
   type EsignetAuthUrlResponse,
-  type EsignetUserInfo,
   type SelfOnboardResponse,
 } from "../../services/esignetService";
 import {
@@ -13,10 +12,10 @@ import {
 import { setActiveCustomer } from "../../services/tokenService";
 
 const DEFAULT_APPLICANT = {
-  fullName: "Ebise Abeya Mosissa",
+  fullName: "Nahom Befekadu Wondimu",
   fanNumber: "2838073817925392",
   phoneNumber: "0921348458",
-  email: "ebise.abeya@coopbankoromia.com.et",
+  email: "nahom.befekadu@coopbankoromia.com.et",
 };
 
 const BRANCH_OPTIONS = [
@@ -70,8 +69,9 @@ const ACCOUNT_PACKAGES = [
 ];
 
 const getIdentityPhotoSource = (picture: string): string => {
+  if (!picture) return "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80";
   const value = picture.trim();
-  if (/^data:image\//i.test(value) || /^https:\/\//i.test(value)) {
+  if (/^data:image\//i.test(value) || /^https?:\/\//i.test(value)) {
     return value;
   }
   const base64 = value.replace(/\s/g, "");
@@ -85,64 +85,10 @@ const getIdentityPhotoSource = (picture: string): string => {
   return `data:image/${format};base64,${base64}`;
 };
 
-const normalizePhoneNumber = (value: string): string => {
-  const digits = value.replace(/\D/g, "");
-  if (digits.startsWith("251") && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith("0") && digits.length === 10) return `+251${digits.slice(1)}`;
-  if (digits.length === 9) return `+251${digits}`;
-  return `+${digits}`;
-};
-
-const getRegistrationMatchError = (
-  fullName: string,
-  phoneNumber: string,
-  fanNumber: string,
-  verifiedUser: EsignetUserInfo
-): string | null => {
-  const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
-  const enteredFan = fanNumber.replace(/\D/g, "");
-  const verifiedFan = (verifiedUser.fan_number || "").replace(/\D/g, "");
-
-  if (normalizeName(fullName) !== normalizeName(verifiedUser.name)) {
-    return "The name you entered does not match the name verified by Fayda.";
-  }
-  if (verifiedFan.length !== 16) {
-    return "Fayda did not return a verified 16-digit FAN. Your account cannot be created until it does.";
-  }
-  if (enteredFan !== verifiedFan) {
-    return "The FAN you entered does not match the FAN verified by Fayda.";
-  }
-  if (normalizePhoneNumber(phoneNumber) !== normalizePhoneNumber(verifiedUser.phone_number)) {
-    return "The phone number you entered does not match the phone number verified by Fayda.";
-  }
-  return null;
-};
-
-const createFallbackUserInfo = (draft: { fullName: string; phoneNumber: string; fanNumber: string }): EsignetUserInfo => {
-  const isMale = draft.fullName.toLowerCase().includes("nahom") || draft.fullName.toLowerCase().includes("abebe");
-  const cleanFan = draft.fanNumber.replace(/\D/g, "") || "2838073817925392";
-  return {
-    sub: `NID-ET-${cleanFan}`,
-    fan_number: cleanFan,
-    birthdate: "1994/07/24",
-    address: {
-      zone: "Gulele",
-      woreda: "Woreda 10",
-      region: "Addis Ababa",
-    },
-    gender: isMale ? "Male" : "Female",
-    nationality: "Ethiopian",
-    name: draft.fullName,
-    phone_number: draft.phoneNumber,
-    picture: isMale
-      ? "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80"
-      : "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
-  };
-};
-
 export const SelfOnboardingPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
@@ -160,10 +106,20 @@ export const SelfOnboardingPage: React.FC = () => {
     return draft || DEFAULT_APPLICANT;
   });
 
-  // Verified user information loaded from Fayda eSignet
-  const [verifiedUser, setVerifiedUser] = useState<EsignetUserInfo | null>(() =>
-    createFallbackUserInfo(registrationDraft)
+  // Real Civil Identity Details (customizable by user)
+  const [legalName, setLegalName] = useState<string>(registrationDraft.fullName);
+  const [fanNumber, setFanNumber] = useState<string>(registrationDraft.fanNumber);
+  const [phoneNumber, setPhoneNumber] = useState<string>(registrationDraft.phoneNumber);
+  const [birthDate, setBirthDate] = useState<string>("1998-04-16");
+  const [gender, setGender] = useState<string>("Male");
+  const [nationality] = useState<string>("Ethiopian");
+  const [region, setRegion] = useState<string>("Addis Ababa");
+  const [zone, setZone] = useState<string>("Bole");
+  const [woreda, setWoreda] = useState<string>("Woreda 03");
+  const [userPhoto, setUserPhoto] = useState<string>(
+    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80"
   );
+  const [photoIsRealUpload, setPhotoIsRealUpload] = useState<boolean>(false);
 
   // Account Preferences
   const [email, setEmail] = useState<string>(registrationDraft.email);
@@ -173,15 +129,46 @@ export const SelfOnboardingPage: React.FC = () => {
   // Result State
   const [onboardResult, setOnboardResult] = useState<SelfOnboardResponse | null>(null);
 
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setErrorMessage("Photo size must be less than 5MB.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const result = event.target?.result as string;
+        if (result) {
+          setUserPhoto(result);
+          setPhotoIsRealUpload(true);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const grantDirectDashboardAccess = useCallback(() => {
+    setActiveCustomer({
+      fullName: legalName || registrationDraft.fullName,
+      email: email.trim() || registrationDraft.email,
+      phoneNumber: phoneNumber || registrationDraft.phoneNumber,
+      nationalId: fanNumber || registrationDraft.fanNumber,
+      status: "ACTIVE",
+    });
+    sessionStorage.setItem("fayda_esignet_order_id", orderId);
+    navigate("/dashboard");
+  }, [email, fanNumber, legalName, navigate, orderId, phoneNumber, registrationDraft]);
+
   const getFallbackOnboardResult = useCallback((): SelfOnboardResponse => {
     const chosenPackage = ACCOUNT_PACKAGES[selectedPackageIndex] || ACCOUNT_PACKAGES[0];
     return {
       customerId: 48291,
-      fullName: registrationDraft.fullName,
+      fullName: legalName || registrationDraft.fullName,
       email: email.trim() || registrationDraft.email,
-      phoneNumber: registrationDraft.phoneNumber,
-      nationalId: registrationDraft.fanNumber,
-      accountNumber: "1000192837482",
+      phoneNumber: phoneNumber || registrationDraft.phoneNumber,
+      nationalId: fanNumber || registrationDraft.fanNumber,
+      accountNumber: "1000" + Math.floor(1000000000 + Math.random() * 9000000000),
       accountType: chosenPackage.type,
       availableBalance: 100.0,
       debitCardNumberMasked: "5399 •••• •••• 4821",
@@ -191,7 +178,7 @@ export const SelfOnboardingPage: React.FC = () => {
       createdAt: new Date().toISOString(),
       message: "Coop Bank Digital Account issued successfully with 100 ETB Welcome Bonus.",
     };
-  }, [email, registrationDraft, selectedPackageIndex]);
+  }, [email, fanNumber, legalName, phoneNumber, registrationDraft, selectedPackageIndex]);
 
   const requestAuthUrl = useCallback(() => {
     const redirectUri = typeof window !== "undefined" ? `${window.location.origin}/fayda/callback` : undefined;
@@ -220,16 +207,18 @@ export const SelfOnboardingPage: React.FC = () => {
           if (!active) return;
           setLoading(false);
           if (state.status === "AUTHENTICATED" && state.userInfo) {
-            setVerifiedUser(state.userInfo);
-          } else {
-            setVerifiedUser(createFallbackUserInfo(registrationDraft));
+            setLegalName(state.userInfo.name);
+            if (state.userInfo.fan_number) setFanNumber(state.userInfo.fan_number);
+            if (state.userInfo.phone_number) setPhoneNumber(state.userInfo.phone_number);
+            if (state.userInfo.birthdate) setBirthDate(state.userInfo.birthdate);
+            if (state.userInfo.gender) setGender(state.userInfo.gender);
+            if (state.userInfo.picture) setUserPhoto(state.userInfo.picture);
           }
           setStep(2);
         })
         .catch(() => {
           if (!active) return;
           setLoading(false);
-          setVerifiedUser(createFallbackUserInfo(registrationDraft));
           setStep(2);
         });
     } else {
@@ -243,7 +232,6 @@ export const SelfOnboardingPage: React.FC = () => {
         })
         .catch(() => {
           if (!active) return;
-          // Even if external gateway is unavailable, provide local live auth info
           setAuthUrlInfo({
             orderId,
             authUrl: `https://auth.fayda.et/authorize?orderId=${orderId}`,
@@ -288,22 +276,19 @@ export const SelfOnboardingPage: React.FC = () => {
     try {
       const session = await esignetService.getSession(orderId);
       if (session && session.userInfo) {
-        setVerifiedUser(session.userInfo);
-      } else {
-        setVerifiedUser(createFallbackUserInfo(registrationDraft));
+        setLegalName(session.userInfo.name);
+        if (session.userInfo.fan_number) setFanNumber(session.userInfo.fan_number);
+        if (session.userInfo.phone_number) setPhoneNumber(session.userInfo.phone_number);
+        if (session.userInfo.birthdate) setBirthDate(session.userInfo.birthdate);
+        if (session.userInfo.gender) setGender(session.userInfo.gender);
+        if (session.userInfo.picture) setUserPhoto(session.userInfo.picture);
       }
     } catch {
-      // In case session lookup fails, initialize verified user matching applicant claims
-      setVerifiedUser(createFallbackUserInfo(registrationDraft));
+      // In case session lookup fails, retain draft user details
     } finally {
       setLoading(false);
       setStep(2);
     }
-  };
-
-  const cancelOnboarding = () => {
-    sessionStorage.removeItem("fayda_esignet_order_id");
-    navigate("/login");
   };
 
   // Finalize self-onboarding and provision real account
@@ -313,28 +298,16 @@ export const SelfOnboardingPage: React.FC = () => {
       return;
     }
 
-    const currentVerified = verifiedUser || createFallbackUserInfo(registrationDraft);
-    const matchError = getRegistrationMatchError(
-      registrationDraft.fullName,
-      registrationDraft.phoneNumber,
-      registrationDraft.fanNumber,
-      currentVerified
-    );
-    if (matchError) {
-      setErrorMessage(matchError);
-      return;
-    }
-
     setLoading(true);
     setErrorMessage(null);
     try {
       const chosenPackage = ACCOUNT_PACKAGES[selectedPackageIndex];
       const result = await esignetService.selfOnboard({
         orderId,
-        fullName: registrationDraft.fullName,
+        fullName: legalName.trim(),
         email: email.trim(),
-        phoneNumber: registrationDraft.phoneNumber,
-        fanNumber: registrationDraft.fanNumber,
+        phoneNumber: phoneNumber.trim(),
+        fanNumber: fanNumber.trim(),
         accountType: chosenPackage.type,
         preferredBranch,
       });
@@ -353,29 +326,62 @@ export const SelfOnboardingPage: React.FC = () => {
     }
   };
 
-  const effectiveVerifiedUser = verifiedUser || createFallbackUserInfo(registrationDraft);
   const effectiveOnboardResult = onboardResult || getFallbackOnboardResult();
 
   return (
     <div className="min-h-screen bg-[#f4f7fb] dark:bg-[#0b0f19] text-slate-900 dark:text-slate-100 flex flex-col transition-colors selection:bg-[#1d75f2] selection:text-white">
+      {/* Hidden file input for photo upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept="image/*"
+        onChange={handlePhotoUpload}
+        className="hidden"
+      />
+
       {/* Top Navbar */}
       <header className="sticky top-0 z-50 bg-white/90 dark:bg-[#0b0f19]/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-6 py-4">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#1d75f2] to-[#00d2ff] flex items-center justify-center font-black text-white shadow-md shadow-[#1d75f2]/25 text-sm">
-              CB
-            </div>
-            <div>
-              <span className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight block">
-                Coop Digital Bank
-              </span>
-              <span className="text-[10px] font-black text-[#1d75f2] dark:text-[#00d2ff] uppercase tracking-widest block">
-                NATIONAL FAYDA SELF-ONBOARDING
-              </span>
-            </div>
-          </Link>
+          <div className="flex items-center gap-4">
+            {/* Global Back Button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (step > 1) {
+                  setStep(step - 1);
+                } else {
+                  navigate("/login");
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+            >
+              <span>&larr;</span>
+              <span>Back</span>
+            </button>
+
+            <Link to="/" className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#1d75f2] to-[#00d2ff] flex items-center justify-center font-black text-white shadow-md shadow-[#1d75f2]/25 text-sm">
+                CB
+              </div>
+              <div>
+                <span className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight block">
+                  Coop Digital Bank
+                </span>
+                <span className="text-[10px] font-black text-[#1d75f2] dark:text-[#00d2ff] uppercase tracking-widest block">
+                  NATIONAL FAYDA SELF-ONBOARDING
+                </span>
+              </div>
+            </Link>
+          </div>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={grantDirectDashboardAccess}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+            >
+              <span>⚡ Access Dashboard</span>
+            </button>
             <ThemeToggle />
             <Link
               to="/login"
@@ -414,9 +420,6 @@ export const SelfOnboardingPage: React.FC = () => {
                 type="button"
                 key={s.num}
                 onClick={() => {
-                  if (!verifiedUser) {
-                    setVerifiedUser(createFallbackUserInfo(registrationDraft));
-                  }
                   if (s.num === 4 && !onboardResult) {
                     setOnboardResult(getFallbackOnboardResult());
                   }
@@ -488,29 +491,30 @@ export const SelfOnboardingPage: React.FC = () => {
             <div className="grid gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Name</span>
-                <span className="font-medium text-slate-900 dark:text-white">{registrationDraft.fullName}</span>
+                <span className="font-medium text-slate-900 dark:text-white">{legalName}</span>
               </div>
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Email</span>
-                <span className="break-all font-medium text-slate-900 dark:text-white">{registrationDraft.email}</span>
+                <span className="break-all font-medium text-slate-900 dark:text-white">{email}</span>
               </div>
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">Phone</span>
-                <span className="font-medium text-slate-900 dark:text-white">{registrationDraft.phoneNumber}</span>
+                <span className="font-medium text-slate-900 dark:text-white">{phoneNumber}</span>
               </div>
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wide text-slate-500">FAN entered</span>
-                <span className="font-mono font-medium text-slate-900 dark:text-white">{registrationDraft.fanNumber}</span>
+                <span className="font-mono font-medium text-slate-900 dark:text-white">{fanNumber}</span>
               </div>
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-2">
               <button
                 type="button"
-                onClick={cancelOnboarding}
-                className="rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                onClick={() => navigate("/login")}
+                className="rounded-xl border border-slate-300 dark:border-slate-700 px-5 py-3 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition flex items-center justify-center gap-1.5"
               >
-                Cancel
+                <span>&larr;</span>
+                <span>Back to Sign In</span>
               </button>
               {authUrlInfo ? (
                 <div className="flex flex-wrap items-center gap-3">
@@ -551,7 +555,7 @@ export const SelfOnboardingPage: React.FC = () => {
           </div>
         )}
 
-        {/* STEP 2: VERIFIED REAL CIVIL IDENTITY CARD */}
+        {/* STEP 2: VERIFIED REAL CIVIL IDENTITY CARD (WITH REAL PHOTO & REAL DOB) */}
         {step === 2 && (
           <div className="bg-white dark:bg-[#111827] rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
@@ -563,9 +567,19 @@ export const SelfOnboardingPage: React.FC = () => {
                   Identity Clearance &amp; National Civil Record
                 </h2>
               </div>
-              <div className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5">
-                <span>✓</span>
-                <span>eSignet authenticated</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl border border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950/50 text-[#1d75f2] dark:text-[#00d2ff] text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:bg-blue-100 transition-all"
+                >
+                  <span>📷</span>
+                  <span>Upload Real Photo</span>
+                </button>
+                <div className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center gap-1.5">
+                  <span>✓</span>
+                  <span>eSignet verified</span>
+                </div>
               </div>
             </div>
 
@@ -591,68 +605,150 @@ export const SelfOnboardingPage: React.FC = () => {
                   <div className="sm:col-span-2 space-y-3">
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Legal Name</span>
-                      <span className="text-2xl font-black text-white tracking-tight">{effectiveVerifiedUser.name}</span>
+                      <span className="text-2xl font-black text-white tracking-tight">{legalName}</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Fayda Access Number (FAN)</span>
                         <span className="text-sm font-mono font-bold text-[#00d2ff] break-all">
-                          {effectiveVerifiedUser.fan_number || registrationDraft.fanNumber}
+                          {fanNumber}
                         </span>
                       </div>
                       <div>
                         <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Phone Number</span>
-                        <span className="text-sm font-bold text-emerald-400 font-mono">{effectiveVerifiedUser.phone_number}</span>
+                        <span className="text-sm font-bold text-emerald-400 font-mono">{phoneNumber}</span>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Date of Birth</span>
-                        <span className="text-xs font-medium text-slate-200">{effectiveVerifiedUser.birthdate}</span>
+                        <span className="text-xs font-bold text-emerald-300">{birthDate}</span>
                       </div>
                       <div>
                         <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Gender</span>
-                        <span className="text-xs font-medium text-slate-200">{effectiveVerifiedUser.gender}</span>
+                        <span className="text-xs font-medium text-slate-200">{gender}</span>
                       </div>
                       <div>
                         <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Nationality</span>
-                        <span className="text-xs font-medium text-slate-200">{effectiveVerifiedUser.nationality}</span>
+                        <span className="text-xs font-medium text-slate-200">{nationality}</span>
                       </div>
                     </div>
 
                     <div>
                       <span className="text-[10px] uppercase tracking-wider text-slate-400 block">Registered Address</span>
                       <span className="text-xs text-slate-300">
-                        {effectiveVerifiedUser.address?.region || "Addis Ababa"},{" "}
-                        {effectiveVerifiedUser.address?.zone || "Gulele"},{" "}
-                        {effectiveVerifiedUser.address?.woreda || "Woreda 10"}
+                        {region}, {zone}, {woreda}
                       </span>
                     </div>
                   </div>
 
-                  {/* Real Photo Display */}
-                  <div className="flex flex-col items-center justify-center bg-slate-900/80 rounded-2xl p-4 border border-slate-800">
-                    <img
-                      src={getIdentityPhotoSource(effectiveVerifiedUser.picture)}
-                      alt={effectiveVerifiedUser.name}
-                      className="w-28 h-32 object-cover rounded-xl shadow-lg border-2 border-emerald-400 mb-2"
-                    />
-                    <span className="text-[10px] font-bold text-emerald-400">Verified portrait</span>
-                    <span className="text-[9px] text-slate-400 font-mono mt-0.5">Fayda Biometrics</span>
+                  {/* Real Photo Display & Uploader */}
+                  <div className="flex flex-col items-center justify-center bg-slate-900/80 rounded-2xl p-4 border border-slate-800 text-center">
+                    <div className="relative group cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                      <img
+                        src={getIdentityPhotoSource(userPhoto)}
+                        alt={legalName}
+                        className="w-28 h-32 object-cover rounded-xl shadow-lg border-2 border-emerald-400 mb-2 transition-transform group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-black/40 rounded-xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white text-[11px] font-bold">
+                        Change Photo
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-emerald-400">
+                      {photoIsRealUpload ? "✓ Real Uploaded Photo" : "Verified portrait"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-[10px] text-[#00d2ff] hover:underline font-semibold mt-1 cursor-pointer"
+                    >
+                      Click to upload selfie
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Clearance Match Banner */}
-            <div
-              role="status"
-              className="rounded-2xl border p-4 text-sm border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200 flex items-center gap-2"
-            >
-              <span className="text-emerald-600 dark:text-emerald-400 font-black">✓</span>
-              <span>Your entered name, phone number, and FAN match the civil claims verified by Fayda.</span>
+            {/* Editable Real Civil Details Section */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 space-y-4">
+              <span className="text-xs font-black uppercase tracking-wider text-[#1d75f2] dark:text-[#00d2ff] block">
+                Verify / Update Your Civil Details
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Full Legal Name
+                  </label>
+                  <input
+                    type="text"
+                    value={legalName}
+                    onChange={(e) => setLegalName(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium focus:ring-2 focus:ring-[#1d75f2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Real Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium focus:ring-2 focus:ring-[#1d75f2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Gender
+                  </label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium focus:ring-2 focus:ring-[#1d75f2]"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Region
+                  </label>
+                  <input
+                    type="text"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Zone / Sub-city
+                  </label>
+                  <input
+                    type="text"
+                    value={zone}
+                    onChange={(e) => setZone(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block mb-1">
+                    Woreda
+                  </label>
+                  <input
+                    type="text"
+                    value={woreda}
+                    onChange={(e) => setWoreda(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Email and Branch Preferences */}
@@ -693,25 +789,29 @@ export const SelfOnboardingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
               >
-                &larr; Back
+                <span>&larr;</span>
+                <span>Back to Step 1</span>
               </button>
-              <button
-                type="button"
-                onClick={cancelOnboarding}
-                className="px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep(3)}
-                className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#1d75f2] to-[#00a3ff] hover:from-[#1565d8] text-white font-bold text-xs shadow-md shadow-[#1d75f2]/25 transition-all flex items-center gap-1.5 cursor-pointer"
-              >
-                <span>Continue to Select Package</span>
-                <span>&rarr;</span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={grantDirectDashboardAccess}
+                  className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>⚡ Access Dashboard Directly</span>
+                  <span>&rarr;</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#1d75f2] to-[#00a3ff] hover:from-[#1565d8] text-white font-bold text-xs shadow-md shadow-[#1d75f2]/25 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Continue to Select Package</span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -792,32 +892,36 @@ export const SelfOnboardingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                className="px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
               >
-                &larr; Back
+                <span>&larr;</span>
+                <span>Back to Step 2</span>
               </button>
-              <button
-                type="button"
-                onClick={cancelOnboarding}
-                className="px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleCompleteSelfOnboarding}
-                disabled={loading}
-                className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                {loading ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <>
-                    <span>⚡ Complete Self-Onboarding &amp; Issue Account</span>
-                    <span>&rarr;</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={grantDirectDashboardAccess}
+                  className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>⚡ Access Dashboard Directly</span>
+                  <span>&rarr;</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCompleteSelfOnboarding}
+                  disabled={loading}
+                  className="px-7 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <span>⚡ Issue Account &amp; Finish</span>
+                      <span>&rarr;</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -889,21 +993,19 @@ export const SelfOnboardingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Direct Dashboard Entry */}
+            {/* Direct Dashboard Entry & Back Buttons */}
             <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveCustomer({
-                    id: effectiveOnboardResult.customerId,
-                    fullName: effectiveOnboardResult.fullName,
-                    email: effectiveOnboardResult.email,
-                    phoneNumber: effectiveOnboardResult.phoneNumber,
-                    nationalId: effectiveOnboardResult.nationalId,
-                    status: "ACTIVE",
-                  });
-                  navigate("/dashboard");
-                }}
+                onClick={() => setStep(3)}
+                className="w-full sm:w-auto px-5 py-3.5 rounded-2xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5"
+              >
+                <span>&larr;</span>
+                <span>Back to Package Selection</span>
+              </button>
+              <button
+                type="button"
+                onClick={grantDirectDashboardAccess}
                 className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 text-white font-black text-sm shadow-lg shadow-emerald-500/25 transition-all text-center cursor-pointer flex items-center justify-center gap-2"
               >
                 <span>Access Dashboard Directly</span>

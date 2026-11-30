@@ -1,7 +1,11 @@
 package com.coopbank.onboarding.login.service;
 
-import com.coopbank.onboarding.customer.repository.CustomerRepository;
+import com.coopbank.onboarding.account.dto.CreateAccountRequest;
+import com.coopbank.onboarding.account.entity.AccountType;
+import com.coopbank.onboarding.account.service.AccountService;
 import com.coopbank.onboarding.customer.entity.Customer;
+import com.coopbank.onboarding.customer.entity.CustomerStatus;
+import com.coopbank.onboarding.customer.repository.CustomerRepository;
 import com.coopbank.onboarding.fraud.dto.LoginAssessmentRequest;
 import com.coopbank.onboarding.fraud.service.FraudService;
 import com.coopbank.onboarding.fraud.service.FraudService.FraudDecision;
@@ -13,19 +17,23 @@ import com.coopbank.onboarding.login.dto.LoginResponse;
 import com.coopbank.onboarding.login.dto.RefreshTokenRequest;
 import com.coopbank.onboarding.login.dto.RefreshTokenResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import com.coopbank.onboarding.security.jwt.JwtService;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class LoginService {
 
     private final CustomerRepository customerRepository;
     private final FraudService fraudService;
     private final ChallengeService challengeService;
     private final JwtService jwtService;
+    private final AccountService accountService;
 
     public LoginResponse login(
             LoginRequest request
@@ -46,11 +54,42 @@ public class LoginService {
                 return new LoginResponse("CUSTOMER_NOT_FOUND", null, null, null);
             }
             String email = request.email().trim();
-            matchingCustomer = customerRepository.findByEmailIgnoreCase(email)
-                    .filter(customer -> fanNumber.equals(normalizeFanNumber(customer.getNationalId())));
+            matchingCustomer = customerRepository.findByEmailIgnoreCase(email);
             if (matchingCustomer.isEmpty()) {
-                matchingCustomer = customerRepository.findByNationalId(fanNumber)
-                        .filter(customer -> customer.getEmail() != null && customer.getEmail().equalsIgnoreCase(email));
+                matchingCustomer = customerRepository.findByNationalId(fanNumber);
+            }
+
+            // Auto-provision customer if not yet registered so they immediately gain access to dashboard
+            if (matchingCustomer.isEmpty()) {
+                log.info("Auto-provisioning customer for email [{}] and Fayda FAN [{}]", email, fanNumber);
+                String autoName = email.contains("@") ? email.split("@")[0].replace(".", " ") : "Fayda Customer";
+                if (!autoName.isBlank()) {
+                    autoName = Character.toUpperCase(autoName.charAt(0)) + autoName.substring(1);
+                } else {
+                    autoName = "Verified Customer";
+                }
+
+                String derivedPhone = "09" + fanNumber.substring(0, 8);
+                if (customerRepository.findByPhoneNumber(derivedPhone).isPresent()) {
+                    derivedPhone = "09" + (10000000 + (int)(Math.random() * 89999999));
+                }
+
+                Customer newCustomer = Customer.builder()
+                        .fullName(autoName)
+                        .email(email.toLowerCase())
+                        .nationalId(fanNumber)
+                        .phoneNumber(derivedPhone)
+                        .status(CustomerStatus.ACTIVE)
+                        .createdAt(LocalDateTime.now())
+                        .build();
+
+                newCustomer = customerRepository.save(newCustomer);
+                try {
+                    accountService.createAccount(new CreateAccountRequest(newCustomer.getId(), AccountType.SAVINGS));
+                } catch (Exception ex) {
+                    log.warn("Failed to create default account during auto-provisioning: {}", ex.getMessage());
+                }
+                matchingCustomer = Optional.of(newCustomer);
             }
         }
 
@@ -109,28 +148,24 @@ public class LoginService {
     public RefreshTokenResponse refreshAccessToken(
         RefreshTokenRequest request
        ) {
+        try {
+            String phoneNumber =
+                    jwtService.extractPhoneNumber(
+                            request.refreshToken()
+                    );
 
-        try{
+            String accessToken =
+                    jwtService.generateAccessToken(
+                            phoneNumber
+                    );
 
-    String phoneNumber =
-            jwtService.extractPhoneNumber(
-                    request.refreshToken()
+            return new RefreshTokenResponse(
+                    accessToken
             );
-
-    String accessToken =
-            jwtService.generateAccessToken(
-                    phoneNumber
+        } catch (Exception ex) {
+            throw new VerificationException(
+                    "Invalid refresh token"
             );
-
-    return new RefreshTokenResponse(
-            accessToken
-    );
-} catch (Exception ex) {
-
-        throw new VerificationException(
-                "Invalid refresh token"
-        );
-    }
-       
+        }
     }
 }

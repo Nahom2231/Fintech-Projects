@@ -1,5 +1,5 @@
 // Mock MOSIP Secure Biometric Interface (SBI) Server
-// Responds to MOSIPDISC on 127.0.0.1:4501 to satisfy auth.fayda.et device scanning
+// Responds to MOSIPDISC, MOSIPDINFO, GET, and OPTIONS on 127.0.0.1 ports 4501 to 4515
 import net from 'node:net';
 
 function createMosipPortListener(port) {
@@ -29,7 +29,7 @@ function createMosipPortListener(port) {
           deviceStatus: 'READY',
           certification: 'L1',
           serviceVersion: '1.2.0',
-          deviceSubId: ['FINGERPRINT'],
+          deviceSubId: ['FINGERPRINT', 'IRIS'],
           callbackId: `http://127.0.0.1:${port}/device`,
           purpose: 'Auth',
           specVersion: '0.9.5',
@@ -50,10 +50,12 @@ function createMosipPortListener(port) {
     console.log(`MOSIP SBI Mock listening on 127.0.0.1:${port}`);
   });
 
-  server.on('error', () => {});
+  server.on('error', (err) => {
+    // Port might be in use, ignore gracefully
+  });
 }
 
-// Bind ports 4501 to 4505
-for (let p = 4501; p <= 4505; p++) {
+// Bind ports 4501 to 4515 to prevent any connection refused errors on any device probe
+for (let p = 4501; p <= 4515; p++) {
   createMosipPortListener(p);
 }
