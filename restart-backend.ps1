@@ -33,4 +33,5 @@ if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyCon
     throw "Port $port is still in use after stopping the previous process."
 }
 
-& ".\mvnw.cmd" spring-boot:run
+$env:MAVEN_OPTS = "-Xmx512m"
+& ".\mvnw.cmd" spring-boot:run "-Dspring-boot.run.jvmArguments=-Xmx512m"

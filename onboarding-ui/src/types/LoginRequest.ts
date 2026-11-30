@@ -1,6 +1,10 @@
 export interface LoginRequest {
 
-  phoneNumber: string;
+  phoneNumber?: string;
+
+  email?: string;
+
+  fanNumber?: string;
 
   deviceId: string;
 

@@ -5,4 +5,5 @@ export interface Account {
   status: string;
   availableBalance: number;
   ledgerBalance: number;
+  createdAt?: string;
 }

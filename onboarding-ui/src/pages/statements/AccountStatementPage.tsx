@@ -1,17 +1,24 @@
 import { useState } from "react";
-import type { AccountStatement } from "../../types/AccountStatement";
+import { Link } from "react-router-dom";
 import { getAccountStatement } from "../../services/statementService";
+import type { AccountStatement } from "../../types/AccountStatement";
 
-function AccountStatementPage() {
-  const [accountNumber, setAccountNumber] = useState("");
+export function AccountStatementPage() {
+  const [accountNumber, setAccountNumber] = useState("1006006943");
   const [records, setRecords] = useState<AccountStatement[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
 
   const loadStatement = async () => {
-    if (!accountNumber.trim()) {
+    const trimmed = accountNumber.trim();
+    if (!trimmed) {
       setError("Please enter an account number.");
+      return;
+    }
+
+    if (!/^\d+$/.test(trimmed)) {
+      setError("Account number must contain digits only.");
       return;
     }
 
@@ -20,11 +27,11 @@ function AccountStatementPage() {
     setSearched(true);
 
     try {
-      const data = await getAccountStatement(accountNumber.trim());
+      const data = await getAccountStatement(trimmed);
       setRecords(data);
-    } catch (err) {
-      console.error("Failed to load statement:", err);
-      setError("Failed to load account statement. Verify account number and backend server.");
+    } catch (err: any) {
+      console.error("Statement error:", err);
+      setError("Failed to retrieve statement. Ensure account exists and backend server is running.");
       setRecords([]);
     } finally {
       setLoading(false);
@@ -32,146 +39,128 @@ function AccountStatementPage() {
   };
 
   return (
-    <div style={{ maxWidth: "800px" }}>
-      <div style={{ marginBottom: "20px" }}>
-        <h1 style={{ fontSize: "1.75rem", color: "#1E293B", margin: "0 0 6px 0" }}>
-          Full Account Statement
+    <div className="max-w-4xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="pb-3 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <Link to="/dashboard" className="hover:text-[#1d75f2] dark:hover:text-[#00d2ff]">Dashboard</Link>
+          <span>/</span>
+          <span className="text-slate-800 dark:text-slate-200 font-medium">Statements</span>
+          <span>/</span>
+          <span className="text-[#1d75f2] dark:text-[#00d2ff] font-bold">Account Statement</span>
+        </div>
+        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+          <span>Official Account Statement</span>
+          <span className="text-xs text-[#00d2ff] animate-deepseek-spark">✦</span>
         </h1>
-        <p style={{ color: "#64748B", margin: 0 }}>
-          Generate and review comprehensive debit and credit account statements.
+        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Complete reconciled audit ledger with opening and closing balance tracking.
         </p>
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          gap: "12px",
-          marginBottom: "20px",
-          background: "#FFFFFF",
-          padding: "16px",
-          borderRadius: "8px",
-          border: "1px solid #E2E8F0",
-        }}
-      >
-        <input
-          placeholder="Enter Account Number"
-          value={accountNumber}
-          onChange={(event) => setAccountNumber(event.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && loadStatement()}
-          style={{
-            flex: 1,
-            padding: "10px 14px",
-            border: "1px solid #CBD5E1",
-            borderRadius: "6px",
-            fontSize: "0.95rem",
-          }}
-        />
+      {/* Account Search */}
+      <div className="bg-white dark:bg-[#111827] p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row gap-3">
+        <div className="flex-1">
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+            Account Number (10 Digits)
+          </label>
+          <input
+            placeholder="e.g. 1006006943"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && loadStatement()}
+            className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0b0f19] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d75f2] transition-all placeholder:text-slate-400 font-mono"
+          />
+        </div>
 
         <button
           onClick={loadStatement}
           disabled={loading}
-          style={{
-            background: "#2563EB",
-            color: "white",
-            border: "none",
-            padding: "10px 20px",
-            borderRadius: "6px",
-            cursor: loading ? "not-allowed" : "pointer",
-            fontWeight: 600,
-          }}
+          className="self-end px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#1d75f2] to-[#00a3ff] hover:from-[#1565d8] text-white font-bold text-xs shadow-md shadow-[#1d75f2]/20 transition-all disabled:opacity-60 cursor-pointer h-[44px] flex items-center justify-center gap-2"
         >
-          {loading ? "Loading..." : "Generate Statement"}
+          {loading ? "Generating..." : "Generate Statement"}
         </button>
       </div>
 
+      {/* Error Banner */}
       {error && (
-        <div
-          style={{
-            padding: "14px 16px",
-            background: "#FEF2F2",
-            border: "1px solid #F87171",
-            borderRadius: "8px",
-            color: "#991B1B",
-            marginBottom: "20px",
-          }}
-        >
-          <p style={{ margin: 0, fontWeight: 500 }}>{error}</p>
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-2xl text-rose-800 dark:text-rose-300 text-xs font-bold">
+          {error}
         </div>
       )}
 
+      {/* Loading */}
       {loading && (
-        <div style={{ padding: "24px", background: "#F1F5F9", borderRadius: "8px", color: "#475569" }}>
-          <p style={{ margin: 0, fontWeight: 500 }}>⏳ Generating statement...</p>
+        <div className="p-8 bg-white dark:bg-[#111827] rounded-3xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+          <div className="w-7 h-7 border-3 border-[#1d75f2] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-slate-500 dark:text-slate-400">Reconciling statements with double-entry ledger...</p>
         </div>
       )}
 
+      {/* Empty State */}
       {!loading && searched && records.length === 0 && !error && (
-        <div
-          style={{
-            padding: "32px",
-            textAlign: "center",
-            background: "#F8FAFC",
-            border: "2px dashed #CBD5E1",
-            borderRadius: "8px",
-            color: "#64748B",
-          }}
-        >
-          <p style={{ fontSize: "1.1rem", fontWeight: 600, color: "#334155", margin: "0 0 8px 0" }}>
-            No Statement Records
-          </p>
-          <p style={{ fontSize: "0.9rem", margin: 0 }}>
-            No recorded activities found for account: {accountNumber}
-          </p>
+        <div className="p-8 text-center bg-white dark:bg-[#111827] rounded-3xl border border-dashed border-slate-300 dark:border-slate-800">
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No Statement Records Found</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">No activity posted for account #{accountNumber}.</p>
         </div>
       )}
 
+      {/* Statement Table */}
       {!loading && records.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          {records.map((record) => (
-            <div
-              key={record.referenceNumber}
-              style={{
-                background: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "8px",
-                padding: "16px 20px",
-                boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <span style={{ fontSize: "0.8rem", color: "#64748B" }}>Ref: {record.referenceNumber}</span>
-                <p style={{ margin: "4px 0", fontSize: "0.95rem", color: "#1E293B" }}>
-                  Source: <strong>{record.sourceAccount}</strong> → Destination: <strong>{record.destinationAccount}</strong>
-                </p>
-                <span style={{ fontSize: "0.8rem", color: "#94A3B8" }}>
-                  {record.createdAt ? new Date(record.createdAt).toLocaleString() : ""}
-                </span>
-              </div>
-
-              <div style={{ textAlign: "right" }}>
-                <span style={{ fontSize: "1.15rem", fontWeight: 700, color: "#0F172A", display: "block" }}>
-                  ETB {Number(record.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </span>
-                <span
-                  style={{
-                    display: "inline-block",
-                    marginTop: "4px",
-                    padding: "3px 8px",
-                    borderRadius: "4px",
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                    backgroundColor: record.status === "COMPLETED" ? "#ECFDF5" : "#FEF2F2",
-                    color: record.status === "COMPLETED" ? "#065F46" : "#991B1B",
-                  }}
-                >
-                  {record.status}
-                </span>
-              </div>
+        <div className="bg-white dark:bg-[#111827] rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="font-black text-slate-800 dark:text-slate-200 text-sm flex items-center gap-2">
+                <span>Core Ledger Audit Trail</span>
+                <span className="text-[10px] text-[#00d2ff] animate-deepseek-spark">✦</span>
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 ml-2 font-mono">Account: #{accountNumber}</span>
             </div>
-          ))}
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#1d75f2] dark:text-[#00d2ff] border border-blue-200 dark:border-blue-800 w-fit">
+              {records.length} Transactions Recorded
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] bg-slate-50/50 dark:bg-slate-800/20">
+                  <th className="py-3 px-3">Ref Number</th>
+                  <th className="py-3 px-3">Source Account</th>
+                  <th className="py-3 px-3">Destination Account</th>
+                  <th className="py-3 px-3">Date &amp; Time</th>
+                  <th className="py-3 px-3 text-right">Amount (ETB)</th>
+                  <th className="py-3 px-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {records.map((row) => (
+                  <tr key={row.referenceNumber} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                    <td className="py-3 px-3 font-mono font-medium text-slate-700 dark:text-slate-300">
+                      {row.referenceNumber}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-800 dark:text-slate-200">
+                      {row.sourceAccount}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-800 dark:text-slate-200">
+                      {row.destinationAccount}
+                    </td>
+                    <td className="py-3 px-3 text-slate-500 dark:text-slate-400">
+                      {row.createdAt ? new Date(row.createdAt).toLocaleString() : ""}
+                    </td>
+                    <td className="py-3 px-3 text-right font-black text-slate-900 dark:text-white font-mono">
+                      ETB {Number(row.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-850 text-[10px] font-bold">
+                        {row.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

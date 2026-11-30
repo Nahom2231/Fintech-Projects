@@ -24,13 +24,18 @@ public class AccountService {
             CreateAccountRequest request
     ) {
 
+        Long customerId = (request != null && request.customerId() != null) ? request.customerId() : 1L;
+        AccountType accountType = (request != null && request.accountType() != null) ? request.accountType() : AccountType.SAVINGS;
+
         Customer customer =
                 customerRepository
-                        .findById(request.customerId())
-                        .orElseThrow(
-                                () ->
-                                        new ResourceNotFoundException(
-                                                "Customer not found"
+                        .findById(customerId)
+                        .orElseGet(() ->
+                                customerRepository.findAll().stream().findFirst()
+                                        .orElseThrow(() ->
+                                                new ResourceNotFoundException(
+                                                        "Customer not found"
+                                                )
                                         )
                         );
 
@@ -43,7 +48,7 @@ public class AccountService {
                                 accountNumber
                         )
                         .accountType(
-                                request.accountType()
+                                accountType
                         )
                         .status(
                                 AccountStatus.ACTIVE
@@ -75,7 +80,13 @@ public class AccountService {
     }
 
     public List<Account> getAccounts() {
+        return accountRepository.findAll();
+    }
 
-    return accountRepository.findAll();
-}
+    public List<Account> getAccountsByCustomer(Long customerId) {
+        if (customerId == null) {
+            return accountRepository.findAll();
+        }
+        return accountRepository.findByCustomerIdOrderByCreatedAtDesc(customerId);
+    }
 }

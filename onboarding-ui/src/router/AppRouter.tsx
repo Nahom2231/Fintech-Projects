@@ -1,5 +1,8 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import LandingPage from "../pages/LandingPage";
 import LoginPage from "../pages/auth/LoginPage";
+import SelfOnboardingPage from "../pages/auth/SelfOnboardingPage";
+import FaydaCallbackPage from "../pages/auth/FaydaCallbackPage";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import AccountsPage from "../pages/accounts/AccountsPage";
 import TransferPage from "../pages/transfer/TransferPage";
@@ -8,17 +11,23 @@ import KycStatusPage from "../pages/profile/kycStatusPage";
 import ProfilePage from "../pages/profile/ProfilePage";
 import AccountStatementPage from "../pages/statements/AccountStatementPage";
 import MiniStatementPage from "../pages/statements/MiniStatementPage";
+import OtpVerificationPage from "../pages/verification/OtpVerificationPage";
+import SecurityShieldPage from "../pages/security/SecurityShieldPage";
+import NotFoundPage from "../pages/NotFoundPage";
 import DashboardLayout from "../components/layouts/DashboardLayout";
 import ProtectedRoute from "./ProtectedRoute";
 
-function AppRouter() {
+export function AppRouter() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Public Route */}
-        <Route path="/" element={<LoginPage />} />
+        {/* Public Routes */}
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/self-onboard" element={<SelfOnboardingPage />} />
+        <Route path="/fayda/callback" element={<FaydaCallbackPage />} />
 
-        {/* Protected Routes */}
+        {/* Protected Retail Banking Routes */}
         <Route
           element={
             <ProtectedRoute>
@@ -32,9 +41,15 @@ function AppRouter() {
           <Route path="/transactions" element={<TransactionsPage />} />
           <Route path="/statement" element={<AccountStatementPage />} />
           <Route path="/mini-statement" element={<MiniStatementPage />} />
+          <Route path="/verification" element={<OtpVerificationPage />} />
+          <Route path="/security" element={<SecurityShieldPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/kyc" element={<KycStatusPage />} />
+          <Route path="/kyc-status" element={<KycStatusPage />} />
         </Route>
+
+        {/* 404 Catch All */}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );

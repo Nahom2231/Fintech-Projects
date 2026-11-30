@@ -13,6 +13,10 @@ public interface TransactionRepository
 
     List<Transaction> findTop5BySourceAccountNumberOrderByCreatedAtDesc(String accountNumber);
 
+    List<Transaction> findTop5BySourceAccountNumberOrDestinationAccountNumberOrderByCreatedAtDesc(
+            String sourceAccountNumber, String destinationAccountNumber
+    );
+
     List<Transaction> findBySourceAccountNumberOrDestinationAccountNumberOrderByCreatedAtDesc(
             String sourceAccountNumber, String destinationAccountNumber
     );

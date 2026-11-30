@@ -5,4 +5,8 @@ export interface LoginResponse {
   accessToken: string;
 
   refreshToken: string;
+
+  phoneNumber?: string;
+
+  challengePhoneNumber?: string;
 }

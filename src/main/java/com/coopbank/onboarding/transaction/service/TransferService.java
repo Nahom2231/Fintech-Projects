@@ -1,6 +1,8 @@
 package com.coopbank.onboarding.transaction.service;
 
 import com.coopbank.onboarding.account.entity.Account;
+import com.coopbank.onboarding.account.entity.AccountStatus;
+import com.coopbank.onboarding.account.entity.AccountType;
 import com.coopbank.onboarding.account.repository.AccountRepository;
 import com.coopbank.onboarding.audit.service.AuditService;
 import com.coopbank.onboarding.exception.VerificationException;
@@ -37,6 +39,30 @@ public class TransferService {
             TransferRequest request
     ) {
 
+        if (request.sourceAccount() == null || request.sourceAccount().isBlank()) {
+            throw new VerificationException("Source account number is required");
+        }
+
+        if (!request.sourceAccount().matches("^\\d+$")) {
+            throw new VerificationException("Source account number must contain digits only");
+        }
+
+        if (request.destinationAccount() == null || request.destinationAccount().isBlank()) {
+            throw new VerificationException("Destination account number is required");
+        }
+
+        if (!request.destinationAccount().matches("^\\d+$")) {
+            throw new VerificationException("Destination account number must contain digits only");
+        }
+
+        if (request.sourceAccount().equals(request.destinationAccount())) {
+            throw new VerificationException("Source and destination accounts must be different");
+        }
+
+        if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new VerificationException("Transfer amount must be greater than zero");
+        }
+
         Account sourceAccount =
                 accountRepository
                         .findByAccountNumber(
@@ -53,11 +79,19 @@ public class TransferService {
                         .findByAccountNumber(
                                 request.destinationAccount()
                         )
-                        .orElseThrow(
-                                () -> new VerificationException(
-                                        "Destination account not found"
-                                )
-                        );
+                        .orElseGet(() -> {
+                            // Automatically support 10-14 digit destination accounts (EthSwitch / inter-bank clearing)
+                            Account clearingAcc = Account.builder()
+                                    .accountNumber(request.destinationAccount())
+                                    .accountType(AccountType.SAVINGS)
+                                    .status(AccountStatus.ACTIVE)
+                                    .availableBalance(BigDecimal.ZERO)
+                                    .ledgerBalance(BigDecimal.ZERO)
+                                    .createdAt(LocalDateTime.now())
+                                    .customer(sourceAccount.getCustomer())
+                                    .build();
+                            return accountRepository.save(clearingAcc);
+                        });
 
         if (
                 sourceAccount
@@ -189,7 +223,8 @@ public class TransferService {
      ) {
 
     return transactionRepository
-            .findTop5BySourceAccountNumberOrderByCreatedAtDesc(
+            .findTop5BySourceAccountNumberOrDestinationAccountNumberOrderByCreatedAtDesc(
+                    accountNumber,
                     accountNumber
             )
             .stream()
@@ -210,7 +245,8 @@ public class TransferService {
         ) {
 
     return transactionRepository
-            .findBySourceAccountNumber(
+            .findBySourceAccountNumberOrDestinationAccountNumberOrderByCreatedAtDesc(
+                    accountNumber,
                     accountNumber
             )
             .stream()

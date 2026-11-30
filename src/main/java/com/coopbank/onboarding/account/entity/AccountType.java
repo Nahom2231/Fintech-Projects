@@ -4,6 +4,8 @@ public enum AccountType {
 
     SAVINGS,
 
+    CHECKING,
+
     CURRENT,
 
     WALLET

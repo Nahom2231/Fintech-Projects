@@ -1,59 +1,169 @@
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import type { Account } from "../../types/Account";
 
-interface Props {
+interface AccountCardProps {
   account: Account;
+  onTransferClick?: (accountNumber: string) => void;
 }
 
-function AccountCard({ account }: Props) {
+export const AccountCard: React.FC<AccountCardProps> = ({
+  account,
+  onTransferClick,
+}) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(account.accountNumber);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const getAccountBadge = (type: string) => {
+    switch (type) {
+      case "SAVINGS":
+        return {
+          label: "SA",
+          color: "from-blue-600 to-indigo-600",
+          cardGrad: "from-blue-600/10 via-indigo-600/5 to-transparent",
+          border: "border-blue-500/20",
+          badgeColor: "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800",
+        };
+      case "CHECKING":
+        return {
+          label: "CK",
+          color: "from-indigo-600 to-purple-600",
+          cardGrad: "from-indigo-600/10 via-purple-600/5 to-transparent",
+          border: "border-indigo-500/20",
+          badgeColor: "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+        };
+      case "CURRENT":
+        return {
+          label: "CU",
+          color: "from-emerald-600 to-teal-600",
+          cardGrad: "from-emerald-600/10 via-teal-600/5 to-transparent",
+          border: "border-emerald-500/20",
+          badgeColor: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+        };
+      case "WALLET":
+        return {
+          label: "WL",
+          color: "from-purple-600 to-pink-600",
+          cardGrad: "from-purple-600/10 via-pink-600/5 to-transparent",
+          border: "border-purple-500/20",
+          badgeColor: "bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+        };
+      default:
+        return {
+          label: "BK",
+          color: "from-slate-600 to-slate-800",
+          cardGrad: "from-slate-600/10 to-transparent",
+          border: "border-slate-500/20",
+          badgeColor: "bg-slate-100 text-slate-700",
+        };
+    }
+  };
+
+  const badge = getAccountBadge(account.accountType);
+
   return (
-    <div
-      style={{
-        background: "#FFFFFF",
-        border: "1px solid #E2E8F0",
-        borderRadius: "8px",
-        padding: "20px",
-        boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-        <h3 style={{ margin: 0, fontSize: "1.15rem", color: "#0F172A" }}>
-          {account.accountType} Account
-        </h3>
-        <span
-          style={{
-            fontSize: "0.75rem",
-            fontWeight: 600,
-            padding: "4px 8px",
-            borderRadius: "4px",
-            backgroundColor: account.status === "ACTIVE" ? "#ECFDF5" : "#F1F5F9",
-            color: account.status === "ACTIVE" ? "#065F46" : "#475569",
-          }}
-        >
-          {account.status}
-        </span>
+    <div className={`bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-xl dark:hover:border-slate-700 transition-all duration-300 flex flex-col justify-between relative overflow-hidden group card-hover-lift`}>
+      {/* Soft gradient accent in corner */}
+      <div className={`absolute top-0 right-0 w-36 h-36 bg-gradient-to-br ${badge.cardGrad} rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500`} />
+      <span className="absolute top-3 right-3 text-xs text-blue-500 opacity-0 group-hover:opacity-100 transition-opacity animate-sparkle">✦</span>
+
+      <div>
+        {/* Top: Card Header */}
+        <div className="flex items-center justify-between mb-4 relative z-10">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-2xl bg-gradient-to-tr ${badge.color} text-white flex items-center justify-center font-black text-xs shadow-md shadow-blue-500/15`}>
+              {badge.label}
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm tracking-tight">
+                {account.accountType} Deposit
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Core Ledger # {account.id}
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1.5 ${
+              account.status === "ACTIVE"
+                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-850"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span>{account.status}</span>
+          </span>
+        </div>
+
+        {/* Account Number Box (Simulated card number) */}
+        <div className="bg-slate-50/90 dark:bg-slate-800/60 rounded-2xl p-3 flex items-center justify-between border border-slate-200/80 dark:border-slate-700/60 mb-4 transition-colors">
+          <div>
+            <span className="text-[9px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider block">
+              10-Digit Account Number
+            </span>
+            <span className="font-mono font-black text-slate-800 dark:text-slate-100 text-sm tracking-wider">
+              {account.accountNumber}
+            </span>
+          </div>
+          <button
+            onClick={handleCopy}
+            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 px-2.5 py-1 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            {copied ? "✓ Copied" : "Copy"}
+          </button>
+        </div>
+
+        {/* Balances */}
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          <div className="p-2.5 bg-slate-50/60 dark:bg-slate-850/40 rounded-xl border border-slate-100 dark:border-slate-800">
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Available Balance</span>
+            <strong className="text-base font-black text-emerald-600 dark:text-emerald-400 block font-mono mt-0.5">
+              ETB {Number(account.availableBalance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </strong>
+          </div>
+          <div className="p-2.5 bg-slate-50/60 dark:bg-slate-850/40 rounded-xl border border-slate-100 dark:border-slate-800">
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Ledger Balance</span>
+            <strong className="text-base font-black text-slate-700 dark:text-slate-300 block font-mono mt-0.5">
+              ETB {Number(account.ledgerBalance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </strong>
+          </div>
+        </div>
       </div>
 
-      <p style={{ margin: "0 0 16px 0", color: "#64748B", fontSize: "0.9rem" }}>
-        Account Number: <strong style={{ color: "#334155" }}>{account.accountNumber}</strong>
-      </p>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", paddingTop: "12px", borderTop: "1px solid #F1F5F9" }}>
-        <div>
-          <span style={{ fontSize: "0.8rem", color: "#64748B", display: "block" }}>Available Balance</span>
-          <strong style={{ fontSize: "1.1rem", color: "#059669" }}>
-            ETB {Number(account.availableBalance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </strong>
-        </div>
-
-        <div>
-          <span style={{ fontSize: "0.8rem", color: "#64748B", display: "block" }}>Ledger Balance</span>
-          <strong style={{ fontSize: "1.1rem", color: "#334155" }}>
-            ETB {Number(account.ledgerBalance ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </strong>
-        </div>
+      {/* Action Links */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold">
+        {onTransferClick ? (
+          <button
+            onClick={() => onTransferClick(account.accountNumber)}
+            className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-3 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
+          >
+            <span>Transfer</span>
+            <span>&rarr;</span>
+          </button>
+        ) : (
+          <Link
+            to="/transfers"
+            className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-3 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
+          >
+            <span>Transfer</span>
+            <span>&rarr;</span>
+          </Link>
+        )}
+        <Link
+          to={`/mini-statement`}
+          className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1.5 px-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        >
+          View Statement
+        </Link>
       </div>
     </div>
   );
-}
+};
 
 export default AccountCard;

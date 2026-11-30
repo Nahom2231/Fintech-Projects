@@ -9,6 +9,9 @@ import com.coopbank.onboarding.exception.ResourceNotFoundException;
 import com.coopbank.onboarding.exception.VerificationException;
 import com.coopbank.onboarding.verification.entity.VerificationStatus;
 import com.coopbank.onboarding.verification.repository.VerificationRequestRepository;
+import com.coopbank.onboarding.fayda.dto.FaydaVerificationRequest;
+import com.coopbank.onboarding.fayda.dto.FaydaVerificationResponse;
+import com.coopbank.onboarding.fayda.service.FaydaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +25,8 @@ public class CustomerService {
 
     private final VerificationRequestRepository
             verificationRepository;
+
+    private final FaydaService faydaService;
 
     public Customer registerCustomer(
             RegisterCustomerRequest request
@@ -46,11 +51,41 @@ public class CustomerService {
                         customer -> {
 
                             throw new VerificationException(
-                                    "Customer already exists"
+                                    "Customer already exists with phone: " + request.phoneNumber()
                             );
 
                         }
                 );
+
+        // Normalize and strictly validate Fayda Access Number (FAN) to exactly 16 digits
+        String normalizedFan = request.nationalId() != null 
+                ? request.nationalId().replaceAll("[^0-9]", "") 
+                : "";
+
+        if (normalizedFan.length() != 16) {
+            throw new VerificationException(
+                    "Fayda Registration Number (FAN) must be exactly 16 digits"
+            );
+        }
+
+        // Live eKYC Integration: Query Ethiopian National Identity Program (NIDP) Registry
+        FaydaVerificationResponse faydaResponse = faydaService.verifyFan(
+                new FaydaVerificationRequest(normalizedFan, request.fullName(), request.phoneNumber())
+        );
+
+        if (!faydaResponse.verified()) {
+            throw new VerificationException(
+                    faydaResponse.failureReason() != null
+                            ? faydaResponse.failureReason()
+                            : "Fayda National ID verification failed against the National Identity Registry."
+            );
+        }
+
+        customerRepository.findByNationalId(normalizedFan)
+                .or(() -> customerRepository.findByNationalId(request.nationalId()))
+                .ifPresent(existing -> {
+                    throw new VerificationException("Fayda Identification Number is already registered with another customer");
+                });
 
         Customer customer =
                 Customer.builder()
@@ -64,7 +99,7 @@ public class CustomerService {
                                 request.email()
                         )
                         .nationalId(
-                                request.nationalId()
+                                normalizedFan
                         )
                         .status(
                          CustomerStatus.PENDING_KYC
@@ -93,7 +128,62 @@ public class CustomerService {
                 customer.getFullName(),
                 customer.getPhoneNumber(),
                 customer.getEmail(),
-                customer.getNationalId()
+                customer.getNationalId(),
+                customer.getStatus() != null ? customer.getStatus().name() : "ACTIVE"
         );
+    }
+
+    public CustomerResponse getCustomerByPhoneNumber(String phoneNumber) {
+        Customer customer = customerRepository
+                .findByPhoneNumber(phoneNumber)
+                .orElseThrow(
+                        () -> new ResourceNotFoundException(
+                                "Customer not found with phone: " + phoneNumber
+                        )
+                );
+
+        return new CustomerResponse(
+                customer.getId(),
+                customer.getFullName(),
+                customer.getPhoneNumber(),
+                customer.getEmail(),
+                customer.getNationalId(),
+                customer.getStatus() != null ? customer.getStatus().name() : "ACTIVE"
+        );
+    }
+
+    public CustomerResponse updateCustomerStatus(Long id, CustomerStatus newStatus) {
+        Customer customer = customerRepository
+                .findById(id)
+                .orElseThrow(
+                        () -> new ResourceNotFoundException(
+                                "Customer not found with id: " + id
+                        )
+                );
+
+        customer.setStatus(newStatus);
+        Customer saved = customerRepository.save(customer);
+
+        return new CustomerResponse(
+                saved.getId(),
+                saved.getFullName(),
+                saved.getPhoneNumber(),
+                saved.getEmail(),
+                saved.getNationalId(),
+                saved.getStatus() != null ? saved.getStatus().name() : "ACTIVE"
+        );
+    }
+
+    public java.util.List<CustomerResponse> getAllCustomers() {
+        return customerRepository.findAll().stream()
+                .map(customer -> new CustomerResponse(
+                        customer.getId(),
+                        customer.getFullName(),
+                        customer.getPhoneNumber(),
+                        customer.getEmail(),
+                        customer.getNationalId(),
+                        customer.getStatus() != null ? customer.getStatus().name() : "ACTIVE"
+                ))
+                .toList();
     }
 }

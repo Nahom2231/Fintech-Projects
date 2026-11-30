@@ -107,7 +107,8 @@ private int calculateDeviceRisk(
 
     if (device == null) {
 
-        score += 50;
+        // New or unrecognized device prompts step-up OTP challenge (REVIEW), not an outright block
+        score += 25;
 
         rules.add(
                 "UNKNOWN_DEVICE"
@@ -121,7 +122,7 @@ private int calculateDeviceRisk(
                     request.ipAddress()
             )) {
 
-        score += 20;
+        score += 15;
 
         rules.add(
                 "NEW_IP_ADDRESS"
@@ -153,11 +154,16 @@ private int calculateKycRisk(
                     != CustomerStatus.VERIFIED
     ) {
 
+        if (customer.getStatus() == CustomerStatus.PENDING_KYC) {
+            rules.add("KYC_PENDING");
+            return 15;
+        }
+
         rules.add(
                 "KYC_NOT_VERIFIED"
         );
 
-        return 40;
+        return 35;
     }
 
     return 0;
@@ -205,7 +211,7 @@ private int calculateAccountAgeRisk(
         return RiskLevel.LOW;
     }
 
-    if (score < 60) {
+    if (score <= 65) {
 
         return RiskLevel.MEDIUM;
     }
@@ -222,7 +228,7 @@ private FraudDecision determineDecision(
         return FraudDecision.APPROVE;
     }
 
-    if (score < 60) {
+    if (score <= 65) {
 
         return FraudDecision.REVIEW;
     }

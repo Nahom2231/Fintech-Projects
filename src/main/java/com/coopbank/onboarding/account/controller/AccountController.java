@@ -32,7 +32,11 @@ public class AccountController {
 
     @GetMapping
     public List<Account> getAccounts() {
-
         return accountService.getAccounts();
+    }
+
+    @GetMapping("/customer/{customerId}")
+    public List<Account> getAccountsByCustomer(@PathVariable Long customerId) {
+        return accountService.getAccountsByCustomer(customerId);
     }
 }

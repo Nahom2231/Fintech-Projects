@@ -4,8 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.coopbank.onboarding.customer.entity.Customer;
 
-import com.coopbank.onboarding.customer.entity.Customer;
-
 import java.util.Optional;
 
 public interface CustomerRepository
@@ -19,4 +17,7 @@ public interface CustomerRepository
 
       Optional<Customer>
     findByEmail(String email);
+
+      Optional<Customer>
+      findByEmailIgnoreCase(String email);
 }

@@ -37,4 +37,4 @@ public class VerificationController {
     return verificationService
             .verifyOtp(request);
     }
-   }
+}

@@ -1,17 +1,24 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import type { Transaction } from "../../types/transaction";
 import { getTransactionHistory } from "../../services/transactionService";
 
-function TransactionsPage() {
-  const [accountNumber, setAccountNumber] = useState("");
+export function TransactionsPage() {
+  const [accountNumber, setAccountNumber] = useState("1006006943");
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
 
   const loadTransactions = async () => {
-    if (!accountNumber.trim()) {
+    const trimmed = accountNumber.trim();
+    if (!trimmed) {
       setError("Please enter a valid account number to search.");
+      return;
+    }
+
+    if (!/^\d+$/.test(trimmed)) {
+      setError("Account number must contain digits only.");
       return;
     }
 
@@ -20,11 +27,11 @@ function TransactionsPage() {
     setSearched(true);
 
     try {
-      const data = await getTransactionHistory(accountNumber.trim());
+      const data = await getTransactionHistory(trimmed);
       setTransactions(data);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to load transactions:", err);
-      setError("Failed to retrieve transaction history. Verify the account number and backend server.");
+      setError("Failed to retrieve transaction history. Verify account number and backend server.");
       setTransactions([]);
     } finally {
       setLoading(false);
@@ -32,149 +39,136 @@ function TransactionsPage() {
   };
 
   return (
-    <div style={{ maxWidth: "800px" }}>
-      <div style={{ marginBottom: "20px" }}>
-        <h1 style={{ fontSize: "1.75rem", color: "#1E293B", margin: "0 0 6px 0" }}>
-          Transaction History
+    <div className="max-w-4xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <Link to="/dashboard" className="hover:text-blue-600 dark:hover:text-blue-400">Dashboard</Link>
+          <span>/</span>
+          <span className="text-slate-800 dark:text-slate-200 font-medium">Transactions</span>
+        </div>
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+          <span>Transaction History</span>
+          <span className="text-xs text-blue-400 animate-sparkle">✦</span>
         </h1>
-        <p style={{ color: "#64748B", margin: 0 }}>
-          Search and review completed debit and credit transactions by account number.
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Settled debit and credit transaction records queried from the core banking ledger.
         </p>
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          gap: "12px",
-          marginBottom: "20px",
-          background: "#FFFFFF",
-          padding: "16px",
-          borderRadius: "8px",
-          border: "1px solid #E2E8F0",
-        }}
-      >
-        <input
-          placeholder="Enter Account Number (e.g. 1001234567)"
-          value={accountNumber}
-          onChange={(e) => setAccountNumber(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && loadTransactions()}
-          style={{
-            flex: 1,
-            padding: "10px 14px",
-            border: "1px solid #CBD5E1",
-            borderRadius: "6px",
-            fontSize: "0.95rem",
-          }}
-        />
+      {/* Account Search */}
+      <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row gap-3">
+        <div className="flex-1">
+          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            Account Number (10 Digits)
+          </label>
+          <input
+            placeholder="e.g. 1006006943"
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && loadTransactions()}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-semibold focus:bg-white dark:focus:bg-slate-750 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400 font-mono"
+          />
+        </div>
 
         <button
           onClick={loadTransactions}
           disabled={loading}
-          style={{
-            background: "#2563EB",
-            color: "white",
-            border: "none",
-            padding: "10px 20px",
-            borderRadius: "6px",
-            cursor: loading ? "not-allowed" : "pointer",
-            fontWeight: 600,
-            fontSize: "0.95rem",
-          }}
+          className="self-end px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-all disabled:opacity-60 cursor-pointer h-[42px] flex items-center justify-center gap-2"
         >
-          {loading ? "Searching..." : "Search"}
+          {loading ? "Searching..." : "Retrieve History"}
         </button>
       </div>
 
+      {/* Error alert */}
       {error && (
-        <div
-          style={{
-            padding: "14px 16px",
-            background: "#FEF2F2",
-            border: "1px solid #F87171",
-            borderRadius: "8px",
-            color: "#991B1B",
-            marginBottom: "20px",
-          }}
-        >
-          <p style={{ margin: 0, fontWeight: 500 }}>{error}</p>
+        <div className="p-3.5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl text-rose-800 dark:text-rose-300 text-xs font-medium">
+          {error}
         </div>
       )}
 
+      {/* Loading */}
       {loading && (
-        <div style={{ padding: "24px", background: "#F1F5F9", borderRadius: "8px", color: "#475569" }}>
-          <p style={{ margin: 0, fontWeight: 500 }}>⏳ Loading transaction history...</p>
+        <div className="p-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-center space-y-2">
+          <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-slate-500 dark:text-slate-400">Querying transaction ledger...</p>
         </div>
       )}
 
+      {/* Empty State */}
       {!loading && searched && transactions.length === 0 && !error && (
-        <div
-          style={{
-            padding: "32px",
-            textAlign: "center",
-            background: "#F8FAFC",
-            border: "2px dashed #CBD5E1",
-            borderRadius: "8px",
-            color: "#64748B",
-          }}
-        >
-          <p style={{ fontSize: "1.1rem", fontWeight: 600, color: "#334155", margin: "0 0 8px 0" }}>
-            No Transactions Found
-          </p>
-          <p style={{ fontSize: "0.9rem", margin: 0 }}>
-            No debit or credit records found for account: {accountNumber}
+        <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No Transactions Found</p>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+            No activity found for account #{accountNumber}.
           </p>
         </div>
       )}
 
+      {/* Transaction Table */}
       {!loading && transactions.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          {transactions.map((transaction) => (
-            <div
-              key={transaction.referenceNumber}
-              style={{
-                background: "#FFFFFF",
-                border: "1px solid #E2E8F0",
-                borderRadius: "8px",
-                padding: "16px 20px",
-                boxShadow: "0 1px 3px rgba(0,0,0,0.05)",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <div>
-                <span style={{ fontSize: "0.8rem", color: "#64748B", display: "block" }}>
-                  Ref: {transaction.referenceNumber}
-                </span>
-                <p style={{ margin: "4px 0", fontSize: "0.95rem", color: "#1E293B" }}>
-                  From: <strong>{transaction.sourceAccount}</strong> → To: <strong>{transaction.destinationAccount}</strong>
-                </p>
-                <span style={{ fontSize: "0.8rem", color: "#94A3B8" }}>
-                  {transaction.createdAt ? new Date(transaction.createdAt).toLocaleString() : ""}
-                </span>
-              </div>
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-sm flex items-center gap-1.5">
+              <span>Transaction Records ({transactions.length})</span>
+              <span className="text-[10px] text-emerald-400 animate-sparkle">✦</span>
+            </span>
+            <span className="text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full font-semibold border border-emerald-200 dark:border-emerald-850">
+              All Settled
+            </span>
+          </div>
 
-              <div style={{ textAlign: "right" }}>
-                <span style={{ fontSize: "1.2rem", fontWeight: 700, color: "#0F172A", display: "block" }}>
-                  ETB {Number(transaction.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </span>
-                <span
-                  style={{
-                    display: "inline-block",
-                    marginTop: "4px",
-                    padding: "3px 8px",
-                    borderRadius: "4px",
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                    backgroundColor: transaction.status === "COMPLETED" ? "#ECFDF5" : "#FEF2F2",
-                    color: transaction.status === "COMPLETED" ? "#065F46" : "#991B1B",
-                  }}
-                >
-                  {transaction.status}
-                </span>
-              </div>
-            </div>
-          ))}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px] bg-slate-50/50 dark:bg-slate-800/30">
+                  <th className="py-2.5 px-3">Direction</th>
+                  <th className="py-2.5 px-3">Reference</th>
+                  <th className="py-2.5 px-3">Source Account</th>
+                  <th className="py-2.5 px-3">Destination Account</th>
+                  <th className="py-2.5 px-3">Date &amp; Time</th>
+                  <th className="py-2.5 px-3 text-right">Amount (ETB)</th>
+                  <th className="py-2.5 px-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {transactions.map((tx) => {
+                  const isDebit = tx.sourceAccount === accountNumber;
+                  return (
+                    <tr key={tx.referenceNumber} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            isDebit
+                              ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-900"
+                              : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900"
+                          }`}
+                        >
+                          <span>{isDebit ? "Debit Out" : "Credit In"}</span>
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono font-medium text-slate-700 dark:text-slate-300">
+                        {tx.referenceNumber}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">{tx.sourceAccount}</td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 dark:text-slate-300">{tx.destinationAccount}</td>
+                      <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
+                        {tx.createdAt ? new Date(tx.createdAt).toLocaleString() : ""}
+                      </td>
+                      <td className={`py-2.5 px-3 text-right font-bold text-xs font-mono ${isDebit ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
+                        {isDebit ? "-" : "+"} ETB {Number(tx.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-850 text-[10px] font-bold">
+                          {tx.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

@@ -1,34 +1,19 @@
-import {
-  Navigate
-} from "react-router-dom";
-
-import {
-  getAccessToken
-} from "../services/tokenService";
+import React from "react";
+import { Navigate } from "react-router-dom";
+import { getAccessToken } from "../services/tokenService";
 
 interface Props {
-
-  children:
-    React.ReactNode;
+  children: React.ReactNode;
 }
 
-function ProtectedRoute(
-  { children }: Props
-) {
-
-  const token =
-    getAccessToken();
+export function ProtectedRoute({ children }: Props) {
+  const token = getAccessToken();
 
   if (!token) {
-
-    return (
-      <Navigate
-        to="/"
-      />
-    );
+    return <Navigate to="/login" replace />;
   }
 
-  return children;
+  return <>{children}</>;
 }
 
 export default ProtectedRoute;

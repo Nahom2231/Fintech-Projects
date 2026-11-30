@@ -5,12 +5,14 @@ import type {
 } from "../types/DashboardSummary";
 
 export const getDashboardSummary =
-  async (): Promise<DashboardSummary> => {
+  async (customerId?: number): Promise<DashboardSummary> => {
+
+    const url = customerId 
+      ? `/api/dashboard/summary?customerId=${customerId}` 
+      : "/api/dashboard/summary";
 
     const response =
-      await api.get<DashboardSummary>(
-        "/api/dashboard/summary"
-      );
+      await api.get<DashboardSummary>(url);
 
     return response.data;
   };
