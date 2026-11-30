@@ -22,6 +22,31 @@ export function AccountsPage() {
   const [atmLimit, setAtmLimit] = useState(15000);
   const [cardPinNotice, setCardPinNotice] = useState<string | null>(null);
 
+  // Cancelled Accounts State
+  const [cancelledAccounts, setCancelledAccounts] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("coop_cancelled_accounts");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [accountActionNotice, setAccountActionNotice] = useState<string | null>(null);
+
+  const handleCancelAccount = (accountNumber: string) => {
+    const updated = [...new Set([...cancelledAccounts, accountNumber])];
+    setCancelledAccounts(updated);
+    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
+    setAccountActionNotice(`Account ${accountNumber} has been successfully cancelled and deactivated.`);
+  };
+
+  const handleReactivateAccount = (accountNumber: string) => {
+    const updated = cancelledAccounts.filter((a) => a !== accountNumber);
+    setCancelledAccounts(updated);
+    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
+    setAccountActionNotice(`Account ${accountNumber} has been reactivated successfully.`);
+  };
+
   const activeCustomer = getActiveCustomer();
   const customerName = activeCustomer?.fullName || "Nahom Befekadu Wondimu";
 
@@ -64,7 +89,18 @@ export function AccountsPage() {
   const filteredAccounts =
     filterType === "ALL"
       ? accounts
+      : filterType === "CANCELLED"
+      ? accounts.filter((a) => cancelledAccounts.includes(a.accountNumber) || a.status === "CLOSED")
+      : filterType === "ACTIVE"
+      ? accounts.filter((a) => !cancelledAccounts.includes(a.accountNumber) && a.status !== "CLOSED")
       : accounts.filter((a) => a.accountType === filterType);
+
+  const activeCount = accounts.filter(
+    (a) => !cancelledAccounts.includes(a.accountNumber) && a.status !== "CLOSED"
+  ).length;
+  const cancelledCount = accounts.filter(
+    (a) => cancelledAccounts.includes(a.accountNumber) || a.status === "CLOSED"
+  ).length;
 
   const savingsCount = accounts.filter((a) => a.accountType === "SAVINGS").length;
   const checkingCount = accounts.filter((a) => a.accountType === "CHECKING").length;
@@ -190,6 +226,20 @@ export function AccountsPage() {
             </button>
 
             <button
+              onClick={() => setFilterType("ACTIVE")}
+              className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                filterType === "ACTIVE"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800"
+              }`}
+            >
+              <span>Active</span>
+              <span className="text-xs px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-mono font-bold">
+                {activeCount}
+              </span>
+            </button>
+
+            <button
               onClick={() => setFilterType("SAVINGS")}
               className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                 filterType === "SAVINGS"
@@ -244,7 +294,37 @@ export function AccountsPage() {
                 {walletCount}
               </span>
             </button>
+
+            {cancelledCount > 0 && (
+              <button
+                onClick={() => setFilterType("CANCELLED")}
+                className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                  filterType === "CANCELLED"
+                    ? "bg-rose-600 text-white shadow-xs"
+                    : "bg-white dark:bg-[#111827] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
+                }`}
+              >
+                <span>Cancelled</span>
+                <span className="text-xs px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono font-bold">
+                  {cancelledCount}
+                </span>
+              </button>
+            )}
           </div>
+
+          {/* Account Action Alert Notice */}
+          {accountActionNotice && (
+            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300 font-bold animate-in fade-in">
+              <span>{accountActionNotice}</span>
+              <button
+                type="button"
+                onClick={() => setAccountActionNotice(null)}
+                className="text-xs font-bold text-emerald-600 hover:text-emerald-850 cursor-pointer ml-4"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Loading */}
           {loading && (
@@ -273,7 +353,16 @@ export function AccountsPage() {
           {!loading && !error && filteredAccounts.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredAccounts.map((account) => (
-                <AccountCard key={account.id} account={account} />
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  isCancelled={
+                    cancelledAccounts.includes(account.accountNumber) ||
+                    account.status === "CLOSED"
+                  }
+                  onCancel={handleCancelAccount}
+                  onReactivate={handleReactivateAccount}
+                />
               ))}
             </div>
           )}

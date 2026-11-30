@@ -24,6 +24,28 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
 
+  // Synchronized Cancelled Accounts
+  const [cancelledAccounts, setCancelledAccounts] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("coop_cancelled_accounts");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleCancelAccount = (accountNumber: string) => {
+    const updated = [...new Set([...cancelledAccounts, accountNumber])];
+    setCancelledAccounts(updated);
+    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
+  };
+
+  const handleReactivateAccount = (accountNumber: string) => {
+    const updated = cancelledAccounts.filter((a) => a !== accountNumber);
+    setCancelledAccounts(updated);
+    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
+  };
+
   const loadAllDashboardData = async () => {
     setLoading(true);
     setError(null);
@@ -311,7 +333,16 @@ export function DashboardPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {accounts.slice(0, 4).map((acc) => (
-                  <AccountCard key={acc.id} account={acc} />
+                  <AccountCard
+                    key={acc.id}
+                    account={acc}
+                    isCancelled={
+                      cancelledAccounts.includes(acc.accountNumber) ||
+                      acc.status === "CLOSED"
+                    }
+                    onCancel={handleCancelAccount}
+                    onReactivate={handleReactivateAccount}
+                  />
                 ))}
               </div>
             </div>
