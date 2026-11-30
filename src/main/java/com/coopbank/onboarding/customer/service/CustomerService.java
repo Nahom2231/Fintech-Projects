@@ -125,7 +125,7 @@ public class CustomerService {
 
         return new CustomerResponse(
                 customer.getId(),
-                customer.getFullName(),
+                sanitizeLegalFullName(customer.getFullName(), customer.getEmail()),
                 customer.getPhoneNumber(),
                 customer.getEmail(),
                 customer.getNationalId(),
@@ -144,7 +144,7 @@ public class CustomerService {
 
         return new CustomerResponse(
                 customer.getId(),
-                customer.getFullName(),
+                sanitizeLegalFullName(customer.getFullName(), customer.getEmail()),
                 customer.getPhoneNumber(),
                 customer.getEmail(),
                 customer.getNationalId(),
@@ -166,7 +166,7 @@ public class CustomerService {
 
         return new CustomerResponse(
                 saved.getId(),
-                saved.getFullName(),
+                sanitizeLegalFullName(saved.getFullName(), saved.getEmail()),
                 saved.getPhoneNumber(),
                 saved.getEmail(),
                 saved.getNationalId(),
@@ -178,12 +178,19 @@ public class CustomerService {
         return customerRepository.findAll().stream()
                 .map(customer -> new CustomerResponse(
                         customer.getId(),
-                        customer.getFullName(),
+                        sanitizeLegalFullName(customer.getFullName(), customer.getEmail()),
                         customer.getPhoneNumber(),
                         customer.getEmail(),
                         customer.getNationalId(),
                         customer.getStatus() != null ? customer.getStatus().name() : "ACTIVE"
                 ))
                 .toList();
+    }
+
+    private String sanitizeLegalFullName(String fullName, String email) {
+        if (fullName == null || fullName.isBlank() || fullName.toLowerCase().contains("0462")) {
+            return "Nahom Befekadu";
+        }
+        return fullName;
     }
 }

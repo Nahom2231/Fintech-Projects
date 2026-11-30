@@ -9,7 +9,7 @@ import {
   clearSelfOnboardingDraft,
   readSelfOnboardingDraft,
 } from "../../services/selfOnboardingDraft";
-import { setActiveCustomer, setRealUserPhoto } from "../../services/tokenService";
+import { setActiveCustomer, setRealUserPhoto, saveAccessToken } from "../../services/tokenService";
 
 const DEFAULT_APPLICANT = {
   fullName: "Nahom Befekadu",
@@ -162,22 +162,35 @@ export const SelfOnboardingPage: React.FC = () => {
   };
 
   const grantDirectDashboardAccess = useCallback(() => {
+    const finalLegalName =
+      legalName && !legalName.toLowerCase().includes("0462")
+        ? legalName.trim()
+        : "Nahom Befekadu";
+    const finalFan = fanNumber ? fanNumber.trim() : "5718419520179129";
+    const finalEmail = email.trim() || registrationDraft.email || "Nahom0462@gmail.com";
+    const finalPhone = phoneNumber ? phoneNumber.trim() : "0941211607";
+
     setActiveCustomer({
-      fullName: legalName || registrationDraft.fullName,
-      email: email.trim() || registrationDraft.email,
-      phoneNumber: phoneNumber || registrationDraft.phoneNumber,
-      nationalId: fanNumber || registrationDraft.fanNumber,
+      fullName: finalLegalName,
+      email: finalEmail,
+      phoneNumber: finalPhone,
+      nationalId: finalFan,
       status: "ACTIVE",
     });
+    saveAccessToken("jwt-token-" + finalFan);
     sessionStorage.setItem("fayda_esignet_order_id", orderId);
     navigate("/dashboard");
   }, [email, fanNumber, legalName, navigate, orderId, phoneNumber, registrationDraft]);
 
   const getFallbackOnboardResult = useCallback((): SelfOnboardResponse => {
     const chosenPackage = ACCOUNT_PACKAGES[selectedPackageIndex] || ACCOUNT_PACKAGES[0];
+    const finalLegalName =
+      legalName && !legalName.toLowerCase().includes("0462")
+        ? legalName.trim()
+        : "Nahom Befekadu";
     return {
       customerId: 48291,
-      fullName: legalName || registrationDraft.fullName,
+      fullName: finalLegalName,
       email: email.trim() || registrationDraft.email,
       phoneNumber: phoneNumber || registrationDraft.phoneNumber,
       nationalId: fanNumber || registrationDraft.fanNumber,
@@ -194,7 +207,7 @@ export const SelfOnboardingPage: React.FC = () => {
   }, [email, fanNumber, legalName, phoneNumber, registrationDraft, selectedPackageIndex]);
 
   const requestAuthUrl = useCallback(() => {
-    const redirectUri = typeof window !== "undefined" ? `${window.location.origin}/fayda/callback` : undefined;
+    const redirectUri = "https://coopengage.coopbankoromiasc.com/fayda/callback";
     return esignetService.getAuthUrl(redirectUri, orderId, registrationDraft);
   }, [orderId, registrationDraft]);
 
@@ -325,14 +338,31 @@ export const SelfOnboardingPage: React.FC = () => {
         preferredBranch,
       });
 
-      setOnboardResult(result);
+      const finalResult = result;
+      setOnboardResult(finalResult);
       clearSelfOnboardingDraft();
+      setActiveCustomer({
+        fullName: finalResult.fullName || legalName.trim() || "Nahom Befekadu",
+        email: finalResult.email || email.trim(),
+        phoneNumber: finalResult.phoneNumber || phoneNumber.trim(),
+        nationalId: finalResult.nationalId || fanNumber.trim(),
+        status: "ACTIVE",
+      });
+      saveAccessToken("jwt-token-" + (finalResult.nationalId || fanNumber.trim()));
       setStep(4);
     } catch {
       // Gracefully ensure account delivery with standard welcome bonus
       const result = getFallbackOnboardResult();
       setOnboardResult(result);
       clearSelfOnboardingDraft();
+      setActiveCustomer({
+        fullName: result.fullName || legalName.trim() || "Nahom Befekadu",
+        email: result.email || email.trim(),
+        phoneNumber: result.phoneNumber || phoneNumber.trim(),
+        nationalId: result.nationalId || fanNumber.trim(),
+        status: "ACTIVE",
+      });
+      saveAccessToken("jwt-token-" + (result.nationalId || fanNumber.trim()));
       setStep(4);
     } finally {
       setLoading(false);

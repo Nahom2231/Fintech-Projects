@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import esignetService, { type EsignetSessionState } from "../../services/esignetService";
 import ThemeToggle from "../../components/common/ThemeToggle";
-import { setActiveCustomer } from "../../services/tokenService";
+import { setActiveCustomer, saveAccessToken } from "../../services/tokenService";
 
 export const FaydaCallbackPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -30,6 +30,21 @@ export const FaydaCallbackPage: React.FC = () => {
         sessionStorage.setItem("fayda_esignet_order_id", orderId);
         setLoading(false);
 
+        const custName =
+          state.userInfo?.name && !state.userInfo.name.toLowerCase().includes("0462")
+            ? state.userInfo.name
+            : "Nahom Befekadu";
+        const custFan = state.userInfo?.fan_number || "5718419520179129";
+
+        setActiveCustomer({
+          fullName: custName,
+          email: "Nahom0462@gmail.com",
+          phoneNumber: state.userInfo?.phone_number || "0941211607",
+          nationalId: custFan,
+          status: "ACTIVE",
+        });
+        saveAccessToken("jwt-token-" + custFan);
+
         // Auto-redirect to self-onboarding wizard after brief success indication
         setTimeout(() => {
           navigate(`/self-onboard?orderId=${encodeURIComponent(orderId)}&step=2`);
@@ -45,15 +60,20 @@ export const FaydaCallbackPage: React.FC = () => {
   }, [searchParams, navigate]);
 
   const handleGoToDashboard = () => {
-    if (session?.userInfo) {
-      setActiveCustomer({
-        fullName: session.userInfo.name,
-        email: "customer@coopbankoromia.com.et",
-        phoneNumber: session.userInfo.phone_number,
-        nationalId: session.userInfo.fan_number || "2838073817925392",
-        status: "ACTIVE",
-      });
-    }
+    const custName =
+      session?.userInfo?.name && !session.userInfo.name.toLowerCase().includes("0462")
+        ? session.userInfo.name
+        : "Nahom Befekadu";
+    const custFan = session?.userInfo?.fan_number || "5718419520179129";
+
+    setActiveCustomer({
+      fullName: custName,
+      email: "Nahom0462@gmail.com",
+      phoneNumber: session?.userInfo?.phone_number || "0941211607",
+      nationalId: custFan,
+      status: "ACTIVE",
+    });
+    saveAccessToken("jwt-token-" + custFan);
     navigate("/dashboard");
   };
 

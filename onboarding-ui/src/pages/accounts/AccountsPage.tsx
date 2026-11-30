@@ -22,51 +22,60 @@ export function AccountsPage() {
   const [atmLimit, setAtmLimit] = useState(15000);
   const [cardPinNotice, setCardPinNotice] = useState<string | null>(null);
 
-  // Cancelled Accounts State
-  const [cancelledAccounts, setCancelledAccounts] = useState<string[]>(() => {
+  // Removed / Cancelled Accounts State
+  const [removedAccounts, setRemovedAccounts] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem("coop_cancelled_accounts");
+      const saved = localStorage.getItem("coop_removed_accounts");
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
-  const [accountActionNotice, setAccountActionNotice] = useState<string | null>(null);
-
-  const handleCancelAccount = (accountNumber: string) => {
-    const updated = [...new Set([...cancelledAccounts, accountNumber])];
-    setCancelledAccounts(updated);
-    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
-    setAccountActionNotice(`Account ${accountNumber} has been successfully cancelled and deactivated.`);
-  };
-
-  const handleReactivateAccount = (accountNumber: string) => {
-    const updated = cancelledAccounts.filter((a) => a !== accountNumber);
-    setCancelledAccounts(updated);
-    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
-    setAccountActionNotice(`Account ${accountNumber} has been reactivated successfully.`);
-  };
+  const [accountActionNotice, setAccountActionNotice] = useState<{ text: string; lastRemoved?: string } | null>(null);
 
   const activeCustomer = getActiveCustomer();
-  const customerName = activeCustomer?.fullName || "Nahom Befekadu Wondimu";
-
-  useEffect(() => {
-    loadAccounts();
-  }, []);
+  const customerName =
+    activeCustomer?.fullName && !activeCustomer.fullName.toLowerCase().includes("0462")
+      ? activeCustomer.fullName
+      : "Nahom Befekadu";
 
   const loadAccounts = async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = activeCustomer?.id
-        ? await getAccountsByCustomer(activeCustomer.id)
-        : await getAccounts();
-      const resolved = data && data.length > 0 ? data : await getAccounts();
-      setAccounts(resolved);
+      let data: Account[] = [];
+      if (activeCustomer?.id) {
+        data = await getAccountsByCustomer(activeCustomer.id);
+      }
+      if (!data || data.length === 0) {
+        const all = await getAccounts();
+        if (activeCustomer?.nationalId || activeCustomer?.email) {
+          data = all.filter(
+            (a) =>
+              (a as any).customer?.nationalId === activeCustomer.nationalId ||
+              (a as any).customer?.email === activeCustomer.email
+          );
+        }
+        if (!data || data.length === 0) {
+          data = all.slice(0, 2);
+        }
+      }
+
+      const savedRemoved: string[] = (() => {
+        try {
+          const s = localStorage.getItem("coop_removed_accounts");
+          return s ? JSON.parse(s) : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      const nonRemoved = data.filter((a) => !savedRemoved.includes(a.accountNumber));
+      setAccounts(nonRemoved);
     } catch (err) {
       console.error("Failed to load accounts:", err);
       try {
-        const fallback = await getAccounts();
+        const fallback = (await getAccounts()).slice(0, 2);
         setAccounts(fallback);
       } catch {
         setError("Failed to load customer accounts. Please verify your connection.");
@@ -74,6 +83,29 @@ export function AccountsPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    loadAccounts();
+  }, []);
+
+  const handleRemoveAccount = (accountNumber: string) => {
+    const updated = [...new Set([...removedAccounts, accountNumber])];
+    setRemovedAccounts(updated);
+    localStorage.setItem("coop_removed_accounts", JSON.stringify(updated));
+    setAccounts((prev) => prev.filter((acc) => acc.accountNumber !== accountNumber));
+    setAccountActionNotice({
+      text: `Account card ${accountNumber} has been removed from your banking page.`,
+      lastRemoved: accountNumber,
+    });
+  };
+
+  const handleUndoRemove = (accountNumber: string) => {
+    const updated = removedAccounts.filter((a) => a !== accountNumber);
+    setRemovedAccounts(updated);
+    localStorage.setItem("coop_removed_accounts", JSON.stringify(updated));
+    setAccountActionNotice(null);
+    loadAccounts();
   };
 
   const handleAccountCreated = () => {
@@ -89,23 +121,13 @@ export function AccountsPage() {
   const filteredAccounts =
     filterType === "ALL"
       ? accounts
-      : filterType === "CANCELLED"
-      ? accounts.filter((a) => cancelledAccounts.includes(a.accountNumber) || a.status === "CLOSED")
-      : filterType === "ACTIVE"
-      ? accounts.filter((a) => !cancelledAccounts.includes(a.accountNumber) && a.status !== "CLOSED")
       : accounts.filter((a) => a.accountType === filterType);
-
-  const activeCount = accounts.filter(
-    (a) => !cancelledAccounts.includes(a.accountNumber) && a.status !== "CLOSED"
-  ).length;
-  const cancelledCount = accounts.filter(
-    (a) => cancelledAccounts.includes(a.accountNumber) || a.status === "CLOSED"
-  ).length;
 
   const savingsCount = accounts.filter((a) => a.accountType === "SAVINGS").length;
   const checkingCount = accounts.filter((a) => a.accountType === "CHECKING").length;
   const currentCount = accounts.filter((a) => a.accountType === "CURRENT").length;
   const walletCount = accounts.filter((a) => a.accountType === "WALLET").length;
+  const activeCount = accounts.filter((a) => a.status !== "CLOSED").length;
 
   return (
     <div className="space-y-6">
@@ -294,37 +316,7 @@ export function AccountsPage() {
                 {walletCount}
               </span>
             </button>
-
-            {cancelledCount > 0 && (
-              <button
-                onClick={() => setFilterType("CANCELLED")}
-                className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                  filterType === "CANCELLED"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "bg-white dark:bg-[#111827] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-rose-200 dark:border-rose-900"
-                }`}
-              >
-                <span>Cancelled</span>
-                <span className="text-xs px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-mono font-bold">
-                  {cancelledCount}
-                </span>
-              </button>
-            )}
           </div>
-
-          {/* Account Action Alert Notice */}
-          {accountActionNotice && (
-            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300 font-bold animate-in fade-in">
-              <span>{accountActionNotice}</span>
-              <button
-                type="button"
-                onClick={() => setAccountActionNotice(null)}
-                className="text-xs font-bold text-emerald-600 hover:text-emerald-850 cursor-pointer ml-4"
-              >
-                ✕
-              </button>
-            </div>
-          )}
 
           {/* Loading */}
           {loading && (
@@ -333,6 +325,31 @@ export function AccountsPage() {
               <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Loading accounts from PostgreSQL ledger...
               </p>
+            </div>
+          )}
+
+          {/* Account Action Alert Notice with Undo Option */}
+          {accountActionNotice && (
+            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-300 font-bold animate-in fade-in">
+              <div className="flex items-center gap-2">
+                <span>{accountActionNotice.text}</span>
+                {accountActionNotice.lastRemoved && (
+                  <button
+                    type="button"
+                    onClick={() => handleUndoRemove(accountActionNotice.lastRemoved!)}
+                    className="underline text-xs font-black text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100 cursor-pointer ml-1"
+                  >
+                    Undo
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccountActionNotice(null)}
+                className="text-xs font-bold text-emerald-600 hover:text-emerald-850 cursor-pointer ml-4"
+              >
+                ✕
+              </button>
             </div>
           )}
 
@@ -356,12 +373,8 @@ export function AccountsPage() {
                 <AccountCard
                   key={account.id}
                   account={account}
-                  isCancelled={
-                    cancelledAccounts.includes(account.accountNumber) ||
-                    account.status === "CLOSED"
-                  }
-                  onCancel={handleCancelAccount}
-                  onReactivate={handleReactivateAccount}
+                  onRemove={handleRemoveAccount}
+                  onCancel={handleRemoveAccount}
                 />
               ))}
             </div>

@@ -24,26 +24,21 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [showAccountModal, setShowAccountModal] = useState(false);
 
-  // Synchronized Cancelled Accounts
-  const [cancelledAccounts, setCancelledAccounts] = useState<string[]>(() => {
+  // Synchronized Removed Accounts (hides unwanted cards from view)
+  const [removedAccounts, setRemovedAccounts] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem("coop_cancelled_accounts");
+      const saved = localStorage.getItem("coop_removed_accounts");
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
 
-  const handleCancelAccount = (accountNumber: string) => {
-    const updated = [...new Set([...cancelledAccounts, accountNumber])];
-    setCancelledAccounts(updated);
-    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
-  };
-
-  const handleReactivateAccount = (accountNumber: string) => {
-    const updated = cancelledAccounts.filter((a) => a !== accountNumber);
-    setCancelledAccounts(updated);
-    localStorage.setItem("coop_cancelled_accounts", JSON.stringify(updated));
+  const handleRemoveAccount = (accountNumber: string) => {
+    const updated = [...new Set([...removedAccounts, accountNumber])];
+    setRemovedAccounts(updated);
+    localStorage.setItem("coop_removed_accounts", JSON.stringify(updated));
+    setAccounts((prev) => prev.filter((acc) => acc.accountNumber !== accountNumber));
   };
 
   const loadAllDashboardData = async () => {
@@ -74,14 +69,37 @@ export function DashboardPage() {
 
       setSummary(sumData);
       
-      // If customer has accounts, show them. If none yet, fallback to all accounts for preview
-      const resolvedAccounts = (accData && accData.length > 0) ? accData : await getAccounts();
-      setAccounts(resolvedAccounts);
-
-      if (resolvedAccounts.length > 0) {
-        setSelectedSourceAccount(resolvedAccounts[0].accountNumber);
+      const savedRemoved: string[] = (() => {
         try {
-          const txList = await getTransactionHistory(resolvedAccounts[0].accountNumber);
+          const s = localStorage.getItem("coop_removed_accounts");
+          return s ? JSON.parse(s) : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      let rawAccounts = accData && accData.length > 0 ? accData : [];
+      if (rawAccounts.length === 0) {
+        const all = await getAccounts();
+        if (active?.nationalId || active?.email) {
+          rawAccounts = all.filter(
+            (a) =>
+              (a as any).customer?.nationalId === active.nationalId ||
+              (a as any).customer?.email === active.email
+          );
+        }
+        if (rawAccounts.length === 0) {
+          rawAccounts = all.slice(0, 2);
+        }
+      }
+
+      const visibleAccounts = rawAccounts.filter((a) => !savedRemoved.includes(a.accountNumber));
+      setAccounts(visibleAccounts);
+
+      if (visibleAccounts.length > 0) {
+        setSelectedSourceAccount(visibleAccounts[0].accountNumber);
+        try {
+          const txList = await getTransactionHistory(visibleAccounts[0].accountNumber);
           setRecentTransactions(txList.slice(0, 5));
         } catch (txErr) {
           console.warn("Could not load recent transactions:", txErr);
@@ -336,12 +354,8 @@ export function DashboardPage() {
                   <AccountCard
                     key={acc.id}
                     account={acc}
-                    isCancelled={
-                      cancelledAccounts.includes(acc.accountNumber) ||
-                      acc.status === "CLOSED"
-                    }
-                    onCancel={handleCancelAccount}
-                    onReactivate={handleReactivateAccount}
+                    onRemove={handleRemoveAccount}
+                    onCancel={handleRemoveAccount}
                   />
                 ))}
               </div>

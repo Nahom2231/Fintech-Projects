@@ -6,22 +6,18 @@ interface AccountCardProps {
   account: Account;
   onTransferClick?: (accountNumber: string) => void;
   onCancel?: (accountNumber: string) => void;
-  isCancelled?: boolean;
-  onReactivate?: (accountNumber: string) => void;
+  onRemove?: (accountNumber: string) => void;
 }
 
 export const AccountCard: React.FC<AccountCardProps> = ({
   account,
   onTransferClick,
   onCancel,
-  isCancelled: propIsCancelled,
-  onReactivate,
+  onRemove,
 }) => {
   const [copied, setCopied] = useState(false);
   const [showConfirmCancel, setShowConfirmCancel] = useState(false);
-  const [localCancelled, setLocalCancelled] = useState(false);
-
-  const isCancelled = propIsCancelled || localCancelled || account.status === "CLOSED";
+  const isCancelled = account.status === "CLOSED";
 
   const handleCopy = () => {
     navigator.clipboard.writeText(account.accountNumber);
@@ -29,15 +25,13 @@ export const AccountCard: React.FC<AccountCardProps> = ({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleConfirmCancel = () => {
+  const handleConfirmRemove = () => {
     setShowConfirmCancel(false);
-    setLocalCancelled(true);
-    onCancel?.(account.accountNumber);
-  };
-
-  const handleConfirmReactivate = () => {
-    setLocalCancelled(false);
-    onReactivate?.(account.accountNumber);
+    if (onRemove) {
+      onRemove(account.accountNumber);
+    } else if (onCancel) {
+      onCancel(account.accountNumber);
+    }
   };
 
   const getAccountBadge = (type: string) => {
@@ -89,23 +83,19 @@ export const AccountCard: React.FC<AccountCardProps> = ({
 
   return (
     <div
-      className={`bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between relative overflow-hidden group card-hover-lift ${
-        isCancelled
-          ? "border-rose-200 dark:border-rose-900/60 bg-rose-50/20 dark:bg-rose-950/10 opacity-85"
-          : "border-slate-200/80 dark:border-slate-800 dark:hover:border-slate-700"
-      }`}
+      className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 dark:hover:border-slate-700 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between relative overflow-hidden group card-hover-lift"
     >
-      {/* Confirmation Overlay for Cancel Action */}
+      {/* Confirmation Overlay for Cancel / Remove Action */}
       {showConfirmCancel && (
         <div className="absolute inset-0 bg-slate-900/90 backdrop-blur-xs p-5 rounded-3xl flex flex-col justify-center items-center text-center z-30 animate-in fade-in duration-150">
           <div className="w-10 h-10 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-lg mb-2">
-            ⚠️
+            🗑️
           </div>
           <h4 className="font-bold text-white text-sm mb-1">
-            Cancel Account {account.accountNumber}?
+            Remove Account Card?
           </h4>
           <p className="text-[11px] text-slate-300 mb-4 max-w-xs leading-snug">
-            Are you sure you want to cancel this {account.accountType} deposit account? It will be marked as deactivated.
+            Are you sure you want to cancel and remove account <strong>{account.accountNumber}</strong> from this page?
           </p>
           <div className="flex items-center gap-2 w-full max-w-xs">
             <button
@@ -113,14 +103,14 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               onClick={() => setShowConfirmCancel(false)}
               className="flex-1 py-2 px-3 rounded-xl border border-slate-600 text-slate-300 hover:bg-slate-800 text-xs font-bold transition cursor-pointer"
             >
-              Keep Active
+              Keep Card
             </button>
             <button
               type="button"
-              onClick={handleConfirmCancel}
+              onClick={handleConfirmRemove}
               className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer shadow-md shadow-rose-600/30"
             >
-              Yes, Cancel
+              Yes, Remove
             </button>
           </div>
         </div>
@@ -227,63 +217,45 @@ export const AccountCard: React.FC<AccountCardProps> = ({
         </div>
       </div>
 
-      {/* Action Links & Cancel Button */}
+      {/* Action Links & Remove Button */}
       <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold gap-2">
-        {isCancelled ? (
-          <div className="flex items-center justify-between w-full">
-            <span className="text-rose-600 dark:text-rose-400 font-bold text-[11px] flex items-center gap-1">
-              <span>✕</span>
-              <span>Account Cancelled</span>
-            </span>
+        <div className="flex items-center gap-1">
+          {onTransferClick ? (
             <button
               type="button"
-              onClick={handleConfirmReactivate}
-              className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 py-1.5 px-3 rounded-xl transition-colors cursor-pointer text-xs font-bold"
+              onClick={() => onTransferClick(account.accountNumber)}
+              className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
             >
-              Reactivate Account
+              <span>Transfer</span>
+              <span>&rarr;</span>
             </button>
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center gap-1">
-              {onTransferClick ? (
-                <button
-                  type="button"
-                  onClick={() => onTransferClick(account.accountNumber)}
-                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
-                >
-                  <span>Transfer</span>
-                  <span>&rarr;</span>
-                </button>
-              ) : (
-                <Link
-                  to="/transfers"
-                  className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
-                >
-                  <span>Transfer</span>
-                  <span>&rarr;</span>
-                </Link>
-              )}
-              <Link
-                to={`/mini-statement`}
-                className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1.5 px-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              >
-                Statement
-              </Link>
-            </div>
+          ) : (
+            <Link
+              to="/transfers"
+              className="text-blue-600 dark:text-blue-400 hover:text-blue-700 py-1.5 px-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
+            >
+              <span>Transfer</span>
+              <span>&rarr;</span>
+            </Link>
+          )}
+          <Link
+            to={`/mini-statement`}
+            className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white py-1.5 px-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            Statement
+          </Link>
+        </div>
 
-            {/* Cancel Button */}
-            <button
-              type="button"
-              onClick={() => setShowConfirmCancel(true)}
-              title="Cancel and deactivate this account"
-              className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 py-1.5 px-2.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-1 cursor-pointer font-bold shrink-0"
-            >
-              <span>✕</span>
-              <span>Cancel</span>
-            </button>
-          </>
-        )}
+        {/* Cancel / Remove Card Button */}
+        <button
+          type="button"
+          onClick={() => setShowConfirmCancel(true)}
+          title="Remove this account card from your view"
+          className="text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 py-1.5 px-2.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors flex items-center gap-1 cursor-pointer font-bold shrink-0"
+        >
+          <span>✕</span>
+          <span>Remove</span>
+        </button>
       </div>
     </div>
   );
