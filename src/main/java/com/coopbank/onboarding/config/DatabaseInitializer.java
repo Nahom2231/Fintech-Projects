@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -72,11 +73,18 @@ public class DatabaseInitializer implements CommandLineRunner {
             AccountType accountType,
             BigDecimal initialBalance
     ) {
-        boolean exists = customerRepository.findByPhoneNumber(phoneNumber).isPresent()
-                || customerRepository.findByEmailIgnoreCase(email).isPresent()
-                || customerRepository.findByNationalId(nationalId).isPresent();
+        Optional<Customer> existing = customerRepository.findByPhoneNumber(phoneNumber);
+        if (existing.isEmpty()) existing = customerRepository.findByEmailIgnoreCase(email);
+        if (existing.isEmpty()) existing = customerRepository.findByNationalId(nationalId);
 
-        if (!exists) {
+        if (existing.isPresent()) {
+            Customer cust = existing.get();
+            if (cust.getFullName() != null && (cust.getFullName().contains("0462") || cust.getFullName().equalsIgnoreCase("Nahom0462"))) {
+                cust.setFullName(fullName);
+                customerRepository.save(cust);
+                log.info("Corrected legal name for customer [{}]: {}", email, fullName);
+            }
+        } else {
             Customer customer = customerRepository.save(
                     Customer.builder()
                             .fullName(fullName)

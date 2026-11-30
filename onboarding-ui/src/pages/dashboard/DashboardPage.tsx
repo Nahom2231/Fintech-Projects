@@ -119,7 +119,13 @@ export function DashboardPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <WaveText text={customer?.fullName || "Abebe Kebede"} />
+              <WaveText
+                text={
+                  customer?.fullName && !customer.fullName.toLowerCase().includes("0462")
+                    ? customer.fullName
+                    : "Nahom Befekadu"
+                }
+              />
               <span className="text-sm text-[#00d2ff] animate-deepseek-spark">✦</span>
             </h1>
             <span className="px-3 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/60 text-[#1d75f2] dark:text-[#00d2ff] border border-blue-200 dark:border-blue-900/60 flex items-center gap-1.5 shadow-xs">

@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { removeTokens, getActiveCustomer } from "../services/tokenService";
+import { removeTokens, getActiveCustomer, getCustomerPhoto } from "../services/tokenService";
 import ThemeToggle from "../components/common/ThemeToggle";
 import { WaveBars } from "../components/common/WaveText";
 
@@ -12,20 +12,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onMenuToggle }) => {
   const navigate = useNavigate();
   const activeCustomer = getActiveCustomer();
 
-  const fullName = activeCustomer?.fullName || "Nahom Befekadu Wondimu";
+  const fullName =
+    activeCustomer?.fullName && !activeCustomer.fullName.toLowerCase().includes("0462")
+      ? activeCustomer.fullName
+      : "Nahom Befekadu";
   const customerId = activeCustomer?.id || 2;
 
-  // Resolve official verified citizen photograph
-  const userPhoto =
-    activeCustomer?.picture ||
-    activeCustomer?.photo ||
-    (fullName.toLowerCase().includes("nahom")
-      ? "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80"
-      : fullName.toLowerCase().includes("abebe")
-      ? "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80"
-      : fullName.toLowerCase().includes("rahel")
-      ? "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80"
-      : "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80");
+  // Resolve official verified citizen photograph (reads user's real uploaded photo if saved)
+  const userPhoto = getCustomerPhoto(activeCustomer);
 
   const logout = () => {
     removeTokens();

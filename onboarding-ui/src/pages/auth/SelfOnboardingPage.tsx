@@ -9,13 +9,13 @@ import {
   clearSelfOnboardingDraft,
   readSelfOnboardingDraft,
 } from "../../services/selfOnboardingDraft";
-import { setActiveCustomer } from "../../services/tokenService";
+import { setActiveCustomer, setRealUserPhoto } from "../../services/tokenService";
 
 const DEFAULT_APPLICANT = {
-  fullName: "Nahom Befekadu Wondimu",
-  fanNumber: "2838073817925392",
-  phoneNumber: "0921348458",
-  email: "nahom.befekadu@coopbankoromia.com.et",
+  fullName: "Nahom Befekadu",
+  fanNumber: "5718419520179129",
+  phoneNumber: "0941211607",
+  email: "Nahom0462@gmail.com",
 };
 
 const BRANCH_OPTIONS = [
@@ -107,7 +107,13 @@ export const SelfOnboardingPage: React.FC = () => {
   });
 
   // Real Civil Identity Details (customizable by user)
-  const [legalName, setLegalName] = useState<string>(registrationDraft.fullName);
+  const [legalName, setLegalName] = useState<string>(() => {
+    const name = registrationDraft.fullName;
+    if (!name || name.toLowerCase().includes("0462")) {
+      return "Nahom Befekadu";
+    }
+    return name;
+  });
   const [fanNumber, setFanNumber] = useState<string>(registrationDraft.fanNumber);
   const [phoneNumber, setPhoneNumber] = useState<string>(registrationDraft.phoneNumber);
   const [birthDate, setBirthDate] = useState<string>("1998-04-16");
@@ -116,10 +122,16 @@ export const SelfOnboardingPage: React.FC = () => {
   const [region, setRegion] = useState<string>("Addis Ababa");
   const [zone, setZone] = useState<string>("Bole");
   const [woreda, setWoreda] = useState<string>("Woreda 03");
-  const [userPhoto, setUserPhoto] = useState<string>(
-    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80"
-  );
-  const [photoIsRealUpload, setPhotoIsRealUpload] = useState<boolean>(false);
+  const [userPhoto, setUserPhoto] = useState<string>(() => {
+    const saved = localStorage.getItem("coop_real_user_photo");
+    return (
+      saved ||
+      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80"
+    );
+  });
+  const [photoIsRealUpload, setPhotoIsRealUpload] = useState<boolean>(() => {
+    return Boolean(localStorage.getItem("coop_real_user_photo"));
+  });
 
   // Account Preferences
   const [email, setEmail] = useState<string>(registrationDraft.email);
@@ -132,8 +144,8 @@ export const SelfOnboardingPage: React.FC = () => {
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setErrorMessage("Photo size must be less than 5MB.");
+      if (file.size > 10 * 1024 * 1024) {
+        setErrorMessage("Photo size must be less than 10MB.");
         return;
       }
       const reader = new FileReader();
@@ -142,6 +154,7 @@ export const SelfOnboardingPage: React.FC = () => {
         if (result) {
           setUserPhoto(result);
           setPhotoIsRealUpload(true);
+          setRealUserPhoto(result);
         }
       };
       reader.readAsDataURL(file);
